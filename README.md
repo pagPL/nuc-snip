@@ -1,7 +1,7 @@
 # nuc-snip
 
 **Zrzuty ekranu z uwagami dla modeli AI** (Claude, ChatGPT, Copilot…) – szybko, mało klikania, mało tokenów.
-Windows 10/11, jeden plik `.exe`, bez instalacji. Licencja MIT.
+Windows 10/11, jeden plik `.exe`, bez instalacji. Licencja GPL-3.0.
 
 ![Instruktaż: zrzut, ramka, strzałka, dymek, Enter](docs/demo.gif)
 
@@ -138,5 +138,6 @@ Każdy wariant ma osobny plik ustawień, więc może działać obok innych.
 
 ## Licencja i podziękowania
 
-[MIT](LICENSE). Pomysł zmniejszania obrazów „dla agenta” zainspirowany projektem
+[GPL-3.0](LICENSE) z [zezwoleniem na biblioteki WebView2](LICENSE-EXCEPTION.md) – możesz używać, zmieniać i rozdawać,
+ale zmienione wersje też muszą być otwarte (GPL). Pomysł zmniejszania obrazów „dla agenta” zainspirowany projektem
 [anup-a/screenshot-for-agents](https://github.com/anup-a/screenshot-for-agents) (macOS, MIT) – kod jest własny.

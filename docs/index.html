@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nuc-snip – screenshots with notes for AI (Claude, ChatGPT) · fewer tokens</title>
+<meta name="description" content="Free, portable Windows screenshot tool for AI chats: one hotkey, numbered marks on the image, your notes as text. Paste into Claude, ChatGPT or Copilot and spend fewer tokens.">
+<meta name="keywords" content="free software, GPL, screenshot tool for AI, annotate screenshot, Claude, ChatGPT, Copilot, Claude Code, AI agent, bug report screenshot, snipping tool alternative, token saving, LLM, Windows, portable, open source">
+<link rel="canonical" href="https://pagpl.github.io/nuc-snip/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="nuc-snip – tell AI exactly what to fix">
+<meta property="og:description" content="One hotkey. Numbered marks. Notes as text. Fewer tokens. Free & portable for Windows.">
+<meta property="og:image" content="https://pagpl.github.io/nuc-snip/demo.gif">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232b2d31'/%3E%3Crect x='7' y='9' width='18' height='14' rx='2' fill='none' stroke='%23ffc93c' stroke-width='3'/%3E%3C/svg%3E">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"nuc-snip","operatingSystem":"Windows 10, Windows 11",
+ "applicationCategory":"DeveloperApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
+ "license":"https://www.gnu.org/licenses/gpl-3.0.html","url":"https://pagpl.github.io/nuc-snip/","downloadUrl":"https://github.com/pagPL/nuc-snip/releases/latest",
+ "description":"Screenshot tool for AI chats: numbered marks on the image, notes as text, smaller images, fewer tokens.","author":{"@type":"Person","name":"pagPL"}}
+</script>
+<style>
+:root { --bg: #17181b; --bg2: #1f2125; --card: #25272c; --text: #eceef1; --muted: #a3a8b1; --accent: #ffc93c; --accent2: #ffd466; --line: #34373d; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; font: 17px/1.6 "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+a { color: var(--accent); }
+.wrap { max-width: 1140px; margin: 0 auto; padding: 0 24px; }
+nav { position: sticky; top: 0; z-index: 5; backdrop-filter: blur(10px); background: rgba(23,24,27,.8); border-bottom: 1px solid var(--line); }
+nav .wrap { display: flex; align-items: center; gap: 22px; height: 60px; }
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); text-decoration: none; font-size: 18px; }
+.logo i { width: 28px; height: 28px; border-radius: 8px; background: var(--bg2); border: 1px solid var(--line); display: grid; place-items: center; }
+.logo i::after { content: ""; width: 14px; height: 10px; border: 2.5px solid var(--accent); border-radius: 2px; }
+nav .links { margin-left: auto; display: flex; gap: 20px; align-items: center; font-size: 15px; }
+nav .links a { color: var(--muted); text-decoration: none; }
+nav .links a:hover { color: var(--text); }
+.lang { border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 8px; padding: 4px 10px; cursor: pointer; font: inherit; font-size: 14px; }
+.btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 12px; font-weight: 650; text-decoration: none; transition: transform .1s, background .15s; }
+.btn.primary { background: var(--accent); color: #1d1e21; box-shadow: 0 8px 30px rgba(255,201,60,.25); }
+.btn.primary:hover { background: var(--accent2); transform: translateY(-1px); }
+.btn.ghost { border: 1px solid var(--line); color: var(--text); }
+.btn.ghost:hover { border-color: var(--muted); }
+.btn small { font-weight: 400; opacity: .75; }
+
+header.hero { padding: 80px 0 40px; text-align: center; background: radial-gradient(900px 400px at 50% -80px, rgba(255,201,60,.16), transparent); }
+.pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px; font-size: 14px; color: var(--muted); margin-bottom: 22px; }
+.pill b { color: var(--accent); }
+h1 { font-size: clamp(36px, 6vw, 64px); line-height: 1.07; margin: 0 0 18px; letter-spacing: -.02em; }
+h1 em { font-style: normal; color: var(--accent); }
+.sub { font-size: clamp(18px, 2.2vw, 21px); color: var(--muted); max-width: 720px; margin: 0 auto 30px; }
+.cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.note { font-size: 13.5px; color: var(--muted); margin-top: 14px; }
+.demo { margin: 48px auto 0; max-width: 980px; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.55); }
+.demo img { display: block; width: 100%; height: auto; }
+
+section { padding: 70px 0; }
+section h2 { font-size: clamp(28px, 3.6vw, 40px); margin: 0 0 12px; letter-spacing: -.01em; }
+section .lead { color: var(--muted); margin: 0 0 36px; max-width: 720px; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: s; }
+.step { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
+.step::before { counter-increment: s; content: counter(s); display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: #1d1e21; font-weight: 800; margin-bottom: 14px; }
+.step h3 { margin: 0 0 6px; font-size: 19px; }
+.step p { margin: 0; color: var(--muted); font-size: 15.5px; }
+kbd { font: 600 13px "Segoe UI", sans-serif; background: #33363c; border: 1px solid #44484f; border-bottom-width: 2px; border-radius: 6px; padding: 2px 7px; color: var(--text); }
+
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: center; }
+pre { margin: 0; background: #101113; border: 1px solid var(--line); border-radius: 14px; padding: 20px; font: 14px/1.6 Consolas, "Cascadia Mono", monospace; color: #d8dbe0; white-space: pre-wrap; }
+pre .r { color: #ff6b6b; } pre .o { color: #ffa94d; } pre .g { color: #51cf66; } pre .d { color: #7d838d; }
+.bars { display: grid; gap: 14px; }
+.bar { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.bar .t { display: flex; justify-content: space-between; font-size: 15px; margin-bottom: 8px; }
+.bar .t b { color: var(--accent); }
+.bar .track { height: 10px; border-radius: 6px; background: #33363c; overflow: hidden; }
+.bar .fill { height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--accent), #ff9f1c); }
+.bar .fill.grey { background: #6b707a; }
+
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.f { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px; transition: border-color .15s, transform .15s; }
+.f:hover { border-color: #4a4e56; transform: translateY(-2px); }
+.f .ic { font-size: 24px; margin-bottom: 8px; }
+.f h3 { margin: 0 0 6px; font-size: 17.5px; }
+.f p { margin: 0; color: var(--muted); font-size: 15px; }
+
+table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; font-size: 15.5px; }
+th, td { padding: 12px 16px; border-bottom: 1px solid var(--line); text-align: left; }
+th { color: var(--muted); font-weight: 600; font-size: 14px; }
+td.y { color: #51cf66; font-weight: 700; } td.n { color: #7d838d; }
+
+details { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin-bottom: 10px; }
+summary { cursor: pointer; font-weight: 600; }
+details p { color: var(--muted); margin: 10px 0 0; }
+.final { text-align: center; background: radial-gradient(700px 300px at 50% 110%, rgba(255,201,60,.14), transparent); }
+footer { border-top: 1px solid var(--line); padding: 28px 0; color: var(--muted); font-size: 14px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 26px; }
+.tags span { font-size: 13px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; }
+[data-pl] { display: none; }
+body.pl [data-pl] { display: revert; }
+body.pl [data-en] { display: none; }
+@media (max-width: 860px) { .steps, .grid, .split { grid-template-columns: 1fr; } nav .links a { display: none; } }
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="logo" href="#"><i></i>nuc-snip</a>
+  <div class="links">
+    <a href="#how"><span data-en>How it works</span><span data-pl>Jak działa</span></a>
+    <a href="#tokens"><span data-en>Fewer tokens</span><span data-pl>Mniej tokenów</span></a>
+    <a href="#features"><span data-en>Features</span><span data-pl>Funkcje</span></a>
+    <a href="#faq">FAQ</a>
+    <a href="https://github.com/pagPL/nuc-snip">GitHub</a>
+    <button class="lang" id="lang" title="English / Polski">PL</button>
+  </div>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <div class="pill"><b>Free</b> · GPL-3.0 · Windows 10/11 · <span data-en>one portable .exe</span><span data-pl>jeden plik .exe</span></div>
+  <h1 data-en>Show AI <em>exactly</em> what to fix.</h1>
+  <h1 data-pl>Pokaż AI <em>dokładnie</em>, co poprawić.</h1>
+  <p class="sub" data-en>One hotkey, numbered marks on the screenshot, your notes as text. Paste into Claude, ChatGPT or Copilot — the model knows which button you mean, and you spend fewer tokens.</p>
+  <p class="sub" data-pl>Jeden skrót, numery na zrzucie, uwagi jako tekst. Wklejasz do Claude, ChatGPT albo Copilota – model wie, o który przycisk chodzi, a Ty zużywasz mniej tokenów.</p>
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/pagPL/nuc-snip/releases/latest/download/nuc-snip.exe">⬇ <span data-en>Download for Windows</span><span data-pl>Pobierz dla Windows</span> <small>~1.5 MB</small></a>
+    <a class="btn ghost" href="https://github.com/pagPL/nuc-snip">★ <span data-en>Star on GitHub</span><span data-pl>Gwiazdka na GitHubie</span></a>
+  </div>
+  <div class="note" data-en>No installer, no account, no cloud. Your screenshots stay on your PC.</div>
+  <div class="note" data-pl>Bez instalacji, bez konta, bez chmury. Zrzuty zostają na Twoim komputerze.</div>
+  <div class="demo"><img src="demo.gif" alt="nuc-snip demo: capture, box, arrow, bubble, Enter" width="960" height="600"></div>
+</div></header>
+
+<section id="how"><div class="wrap">
+  <h2 data-en>Three keys. That's it.</h2><h2 data-pl>Trzy klawisze. Tyle.</h2>
+  <p class="lead" data-en>Built for speed: from “this is wrong” to a precise prompt in under ten seconds.</p>
+  <p class="lead" data-pl>Zbudowany dla szybkości: od „to jest źle” do precyzyjnego promptu w mniej niż dziesięć sekund.</p>
+  <div class="steps">
+    <div class="step"><h3><kbd>Win</kbd> <kbd>Shift</kbd> <kbd>Q</kbd></h3>
+      <p data-en>The screen freezes. Click a window or drag an area.</p><p data-pl>Ekran zamarza. Kliknij okno albo przeciągnij obszar.</p></div>
+    <div class="step"><h3><kbd>R</kbd> <kbd>A</kbd> <kbd>B</kbd></h3>
+      <p data-en>Box, arrow, bubble (and number, text, blur). Each mark gets a number and a note field.</p><p data-pl>Ramka, strzałka, dymek (oraz numer, tekst, rozmycie). Każdy znacznik dostaje numer i pole na uwagę.</p></div>
+    <div class="step"><h3><kbd>Enter</kbd></h3>
+      <p data-en>Image + notes go to the clipboard. <kbd>Ctrl</kbd>+<kbd>V</kbd> in any AI chat.</p><p data-pl>Obraz + uwagi trafiają do schowka. <kbd>Ctrl</kbd>+<kbd>V</kbd> w dowolnym czacie AI.</p></div>
+  </div>
+</div></section>
+
+<section id="tokens" style="background:var(--bg2)"><div class="wrap split">
+  <div>
+    <h2 data-en>Numbers on the image. Words in the text.</h2><h2 data-pl>Numery na obrazku. Słowa w tekście.</h2>
+    <p class="lead" data-en>Marks never cover what the model needs to read. Your notes travel as a few lines of text — with where each mark is, the window and even the Excel cell.</p>
+    <p class="lead" data-pl>Znaczniki nie zasłaniają tego, co model ma przeczytać. Uwagi idą jako kilka linijek tekstu – z położeniem, nazwą okna, a nawet komórką Excela.</p>
+    <div class="bars">
+      <div class="bar"><div class="t"><span data-en>Plain screenshot, 150% display</span><span data-pl>Zwykły zrzut, ekran 150%</span><span>≈ 2 400 tok.</span></div><div class="track"><div class="fill grey" style="width:100%"></div></div></div>
+      <div class="bar"><div class="t"><span>nuc-snip</span><b>≈ 1 070 tok.</b></div><div class="track"><div class="fill" style="width:44%"></div></div></div>
+      <div class="bar"><div class="t"><span data-en>nuc-snip + “trim to marks” (P)</span><span data-pl>nuc-snip + „przytnij do uwag” (P)</span><b>≈ 400 tok.</b></div><div class="track"><div class="fill" style="width:17%"></div></div></div>
+    </div>
+  </div>
+<pre><span class="d">[screenshot] · project: my-app · window: “New invoice” · to fix</span>
+<span class="r">1. (box, left, middle) [to fix]</span> Amount with comma decimals is rejected
+<span class="r">2. (arrow, bottom left) [to fix]</span> Save stays grey with valid data
+<span class="g">3. (bubble, middle) [OK]</span> Due date OK
+<span class="d">file: C:\Data\Invoices.xlsx · sheet: 2026 · selection: B2:D10</span></pre>
+</div></section>
+
+<section id="features"><div class="wrap">
+  <h2 data-en>Everything a tester and a builder needs</h2><h2 data-pl>Wszystko, czego potrzebuje tester i twórca</h2>
+  <p class="lead" data-en>Small enough to forget it's there, smart enough to save you hours of back-and-forth with AI.</p>
+  <p class="lead" data-pl>Na tyle mały, że zapominasz o nim, na tyle sprytny, że oszczędza godziny przepychanek z AI.</p>
+  <div class="grid">
+    <div class="f"><div class="ic">🎯</div><h3 data-en>Status colours</h3><h3 data-pl>Kolor = status</h3><p data-en>Red = to fix, orange = to check, green = OK. <kbd>Alt</kbd>+<kbd>R</kbd>/<kbd>O</kbd>/<kbd>G</kbd>.</p><p data-pl>Czerwony = do poprawy, pomarańczowy = do sprawdzenia, zielony = OK.</p></div>
+    <div class="f"><div class="ic">🤖</div><h3 data-en>For AI agents</h3><h3 data-pl>Dla agentów AI</h3><p data-en><kbd>Ctrl</kbd>+<kbd>Enter</kbd> copies <code>@path</code> + notes for terminal agents like Claude Code.</p><p data-pl><kbd>Ctrl</kbd>+<kbd>Enter</kbd> kopiuje <code>@ścieżkę</code> + uwagi dla agentów w terminalu (np. Claude Code).</p></div>
+    <div class="f"><div class="ic">👥</div><h3 data-en>For humans too</h3><h3 data-pl>Także dla ludzi</h3><p data-en>Teams, Outlook, mail: image with the list of notes printed below.</p><p data-pl>Teams, Outlook, mail: obraz z listą uwag pod spodem.</p></div>
+    <div class="f"><div class="ic">⧉</div><h3 data-en>Before / after</h3><h3 data-pl>Przed / po</h3><p data-en>Press the hotkey again in the editor to add a second screenshot side by side.</p><p data-pl>Skrót w otwartym edytorze dokłada drugi zrzut obok – porównanie.</p></div>
+    <div class="f"><div class="ic">📓</div><h3 data-en>Projects & test rounds</h3><h3 data-pl>Projekty i rundy testów</h3><p data-en>Collect a whole round and hand all notes to the agent at once (RUNDA.md).</p><p data-pl>Zbierz całą rundę i przekaż agentowi wszystkie uwagi naraz (RUNDA.md).</p></div>
+    <div class="f"><div class="ic">📱</div><h3 data-en>Phone screenshots</h3><h3 data-pl>Zrzuty z telefonu</h3><p data-en>Browse a synced folder with ← →, describe each shot, auto-downscaled.</p><p data-pl>Przeglądaj zsynchronizowany folder ← →, opisuj, automatycznie zmniejszane.</p></div>
+    <div class="f"><div class="ic">🛡</div><h3 data-en>Blur secrets</h3><h3 data-pl>Rozmyj sekrety</h3><p data-en>Pixelate passwords and personal data before anything leaves your PC.</p><p data-pl>Zasłoń hasła i dane osobowe, zanim cokolwiek opuści komputer.</p></div>
+    <div class="f"><div class="ic">✏️</div><h3 data-en>Edit later</h3><h3 data-pl>Popraw później</h3><p data-en>Reopen a saved shot: marks come back, change status, notes, colours.</p><p data-pl>Otwórz zapisany zrzut: znaczniki wracają, zmieniasz status, uwagi, kolory.</p></div>
+    <div class="f"><div class="ic">⚡</div><h3 data-en>Tiny & instant</h3><h3 data-pl>Mały i natychmiastowy</h3><p data-en>One ~1.5 MB file, editor warmed up in the background, runs from a USB stick.</p><p data-pl>Jeden plik ~1,5 MB, edytor gotowy w tle, działa z pendrive'a.</p></div>
+  </div>
+</div></section>
+
+<section style="background:var(--bg2)"><div class="wrap">
+  <h2 data-en>Why not just Win+Shift+S?</h2><h2 data-pl>Czemu nie zwykłe Win+Shift+S?</h2>
+  <p class="lead" data-en>The built-in tool is great for pictures. nuc-snip is made for prompts.</p><p class="lead" data-pl>Wbudowane narzędzie jest świetne do obrazków. nuc-snip jest do promptów.</p>
+  <table>
+    <tr><th></th><th>Windows Snipping Tool</th><th>nuc-snip</th></tr>
+    <tr><td data-en>Numbered marks linked to notes</td><td data-pl>Numery powiązane z uwagami</td><td class="n">–</td><td class="y">✓</td></tr>
+    <tr><td data-en>Image + notes in one paste</td><td data-pl>Obraz + uwagi jednym wklejeniem</td><td class="n">–</td><td class="y">✓</td></tr>
+    <tr><td data-en>Downscaled for AI (fewer tokens)</td><td data-pl>Zmniejszony dla AI (mniej tokenów)</td><td class="n">–</td><td class="y">✓</td></tr>
+    <tr><td data-en>Window, file, Excel cell in the prompt</td><td data-pl>Okno, plik, komórka Excela w prompcie</td><td class="n">–</td><td class="y">✓</td></tr>
+    <tr><td data-en>Status colours, test rounds, before/after</td><td data-pl>Statusy, rundy testów, przed/po</td><td class="n">–</td><td class="y">✓</td></tr>
+  </table>
+</div></section>
+
+<section id="faq"><div class="wrap">
+  <h2>FAQ</h2>
+  <details><summary data-en>Windows says “Windows protected your PC”. Is it safe?</summary><summary data-pl>Windows pisze „System Windows ochronił ten komputer”. Czy to bezpieczne?</summary>
+    <p data-en>The exe is not signed with a paid certificate, so SmartScreen warns about new files. Click <b>More info → Run anyway</b>. The full source code is on GitHub (GPL-3.0) and you can build it yourself.</p>
+    <p data-pl>Plik nie ma płatnego podpisu, więc SmartScreen ostrzega przed nowymi plikami. Kliknij <b>Więcej informacji → Uruchom mimo to</b>. Cały kod jest na GitHubie (GPL-3.0), możesz go zbudować sam.</p></details>
+  <details><summary data-en>Does it send my screenshots anywhere?</summary><summary data-pl>Czy wysyła gdzieś moje zrzuty?</summary>
+    <p data-en>No. Everything stays on your PC and in your clipboard. You decide where to paste.</p><p data-pl>Nie. Wszystko zostaje na komputerze i w schowku. Ty decydujesz, gdzie wkleić.</p></details>
+  <details><summary data-en>Which AI tools does it work with?</summary><summary data-pl>Z jakimi narzędziami AI działa?</summary>
+    <p data-en>Any chat that accepts pasted images: Claude (web & desktop), ChatGPT, Copilot, Gemini… and terminal agents such as Claude Code via <code>@path</code>.</p>
+    <p data-pl>Z każdym czatem, który przyjmuje wklejony obraz: Claude (WWW i desktop), ChatGPT, Copilot, Gemini… oraz agentami w terminalu, np. Claude Code przez <code>@ścieżkę</code>.</p></details>
+  <details><summary data-en>Mac or Linux?</summary><summary data-pl>Mac albo Linux?</summary>
+    <p data-en>Windows 10/11 only for now. The editor is HTML, so other platforms are possible — contributions welcome.</p><p data-pl>Na razie tylko Windows 10/11. Edytor jest w HTML, więc inne systemy są możliwe – pomoc mile widziana.</p></details>
+</div></section>
+
+<section class="final"><div class="wrap">
+  <h2 data-en>Less explaining. More fixing.</h2><h2 data-pl>Mniej tłumaczenia. Więcej poprawiania.</h2>
+  <p class="lead" style="margin:0 auto 26px" data-en>Free forever, open source, one file.</p><p class="lead" style="margin:0 auto 26px" data-pl>Za darmo, open source, jeden plik.</p>
+  <a class="btn primary" href="https://github.com/pagPL/nuc-snip/releases/latest/download/nuc-snip.exe">⬇ <span data-en>Download nuc-snip</span><span data-pl>Pobierz nuc-snip</span></a>
+  <div class="tags"><span>#screenshot</span><span>#AI</span><span>#Claude</span><span>#ChatGPT</span><span>#Copilot</span><span>#ClaudeCode</span><span>#LLM</span><span>#promptengineering</span><span>#bugreport</span><span>#QA</span><span>#Windows</span><span>#opensource</span><span>#productivity</span><span>#devtools</span></div>
+</div></section>
+
+<footer><div class="wrap">
+  <span>© 2026 pagPL · <a href="https://github.com/pagPL/nuc-snip/blob/main/LICENSE">GPL-3.0</a></span>
+  <span><a href="https://github.com/pagPL/nuc-snip">GitHub</a> · <a href="https://github.com/pagPL/nuc-snip/releases">Releases</a> · <a href="https://github.com/pagPL/nuc-snip/blob/main/CHANGELOG.md">Changelog</a></span>
+</div></footer>
+<script>
+const b = document.getElementById('lang');
+function setLang(pl) { document.body.classList.toggle('pl', pl); document.documentElement.lang = pl ? 'pl' : 'en'; b.textContent = pl ? 'EN' : 'PL'; try { localStorage.lang = pl ? 'pl' : 'en'; } catch (e) {} }
+b.onclick = () => setLang(!document.body.classList.contains('pl'));
+let saved; try { saved = localStorage.lang; } catch (e) {}
+setLang(saved ? saved === 'pl' : (navigator.language || '').toLowerCase().startsWith('pl'));
+</script>
+</body>
+</html>

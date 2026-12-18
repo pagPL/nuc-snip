@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
 ## [0.2.0] – 2026-12-18
 
 ### Dodane
+- Licencja GPL-3.0 (z zezwoleniem na biblioteki WebView2), strona projektu `docs/index.html`.
 - Nowy edytor w WebView2 (silnik Edge wbudowany w Windows): nowoczesny, płynny wygląd w kolorach wariantu,
   okno przygotowane w tle (otwiera się od razu), zapamiętany pełny ekran albo okno na miarę zrzutu.
 - Wybór „Obraz dla AI: Mniejszy / Pełny” z rozmiarem w px i tokenami – decyzja po zrzucie.

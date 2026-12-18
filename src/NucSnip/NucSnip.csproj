@@ -20,7 +20,7 @@
     <Product>$(Brand)-snip</Product>
     <Authors>pagPL</Authors>
     <Company>pagPL</Company>
-    <Copyright>Copyright (c) 2026 pagPL, licencja MIT</Copyright>
+    <Copyright>Copyright (c) 2026 pagPL, licencja GPL-3.0</Copyright>
     <Description>Zrzuty ekranu z adnotacjami dla AI</Description>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <DebugType>none</DebugType>

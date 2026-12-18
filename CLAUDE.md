@@ -7,7 +7,7 @@ Komunikacja po polsku, krok po kroku. Plan i backlog są w repo `pagPL/nuc`
   `src/NucSnip/web/editor.html` w WebView2** (Edge z Windows); biblioteki WebView2 są zasobami exe – dist\ ma jeden plik.
   Stary edytor WinForms (`EditorForm`) zostaje jako zapas (menu „Prosty edytor”, brak WebView2).
   Test edytora: `node tests/web/e2e.js` (Playwright, bez Windows). Logika bez GUI idzie do `src/NucSnip.Core` (z testami), GUI w `src/NucSnip`.
-- Repo **publiczne** (MIT): tylko wariant nuc. Prywatne warianty (nazwy, logo, kolory) są w prywatnym `pagPL/nuc-snip-private`
+- Repo **publiczne** (GPL-3.0 + zezwolenie na WebView2, `LICENSE-EXCEPTION.md`): tylko wariant nuc. Prywatne warianty (nazwy, logo, kolory) są w prywatnym `pagPL/nuc-snip-private`
   (`brands/<nazwa>/`), klonowanym obok jako `..\nuc-snip-private` – `zbuduj.bat` buduje je sam. Ich nazw nie wpisuj tutaj.
 - Autor commitów: `pagPL <43313449+pagPL@users.noreply.github.com>` (+ Co-Authored-By Claude).
 - Testy **tylko lokalnie** (`dotnet test`), GitHub Actions nie używamy (brak limitu).
