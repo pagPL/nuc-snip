@@ -1,0 +1,186 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+
+namespace NucSnip
+{
+    /// <summary>
+    /// Zamrożony obraz wszystkich monitorów. Najedź na okno – podświetli się, kliknij, żeby je wziąć.
+    /// Przeciągnij, żeby zaznaczyć obszar. Esc – anuluj. Prawy klik – zacznij od nowa.
+    /// </summary>
+    sealed class OverlayForm : Form
+    {
+        readonly Bitmap _screen;               // cały pulpit wirtualny w pikselach fizycznych
+        readonly Rectangle _virtual;           // jego położenie na ekranie
+        readonly List<Native.WindowInfo> _windows;
+        Point _down, _cur;                     // współrzędne obrazu
+        bool _dragging;
+        Native.WindowInfo _hover;
+
+        public Rectangle Selection { get; private set; }   // współrzędne obrazu
+        public Native.WindowInfo Window { get; private set; }
+        /// <summary>Enter bez zaznaczania = otwórz przeglądarkę zrzutów (ostatnie zdjęcie).</summary>
+        public bool BrowseRequested { get; private set; }
+
+        public OverlayForm(Bitmap screen, Rectangle virtualScreen, List<Native.WindowInfo> windows)
+        {
+            _screen = screen; _virtual = virtualScreen; _windows = windows;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            AutoScaleMode = AutoScaleMode.None;
+            Bounds = virtualScreen;
+            TopMost = true; ShowInTaskbar = false; KeyPreview = true;
+            DoubleBuffered = true;
+            Cursor = Cursors.Cross;
+            Text = Brand.Id;
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            // nakładka ma zostać dokładnie na pulpicie – ignorujemy przeskalowanie przy innej skali monitora
+            if (m.Msg == Native.WM_DPICHANGED) { m.Result = IntPtr.Zero; return; }
+            base.WndProc(ref m);
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            Bounds = _virtual;
+            Activate();
+            Native.SetForegroundWindow(Handle);
+            UpdateHover(PointToClient(Cursor.Position));
+        }
+
+        Point ToImage(Point client) => client; // forma leży dokładnie na pulpicie wirtualnym
+
+        void UpdateHover(Point p)
+        {
+            _cur = ToImage(p);
+            var screenPt = new Point(_cur.X + _virtual.X, _cur.Y + _virtual.Y);
+            _hover = null;
+            foreach (var w in _windows) if (w.Bounds.Contains(screenPt)) { _hover = w; break; }
+        }
+
+        Rectangle DragRect() => Rectangle.FromLTRB(Math.Min(_down.X, _cur.X), Math.Min(_down.Y, _cur.Y),
+                                                   Math.Max(_down.X, _cur.X), Math.Max(_down.Y, _cur.Y));
+
+        Rectangle HoverRect()
+        {
+            if (_hover == null) return Rectangle.Empty;
+            var r = _hover.Bounds; r.Offset(-_virtual.X, -_virtual.Y);
+            r.Intersect(new Rectangle(Point.Empty, _screen.Size));
+            return r;
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Right) { _dragging = false; Invalidate(); return; }
+            if (e.Button != MouseButtons.Left) return;
+            _down = _cur = ToImage(e.Location); _dragging = true;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            UpdateHover(e.Location);
+            Invalidate();
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left || !_dragging) return;
+            _dragging = false;
+            var r = DragRect();
+            if (r.Width < 5 && r.Height < 5)
+            {
+                // klik = całe okno pod kursorem (albo cały monitor, gdy pod spodem pulpit)
+                r = HoverRect();
+                Window = _hover;
+                if (r.IsEmpty) r = MonitorRect(_cur);
+            }
+            else
+            {
+                // okno w środku zaznaczenia – do opisu, skąd pochodzi zrzut
+                var c = new Point(r.X + r.Width / 2 + _virtual.X, r.Y + r.Height / 2 + _virtual.Y);
+                foreach (var w in _windows) if (w.Bounds.Contains(c)) { Window = w; break; }
+            }
+            if (r.Width < 2 || r.Height < 2) return;
+            Selection = r;
+            DialogResult = DialogResult.OK;
+        }
+
+        Rectangle MonitorRect(Point img)
+        {
+            var s = Screen.FromPoint(new Point(img.X + _virtual.X, img.Y + _virtual.Y)).Bounds;
+            s.Offset(-_virtual.X, -_virtual.Y);
+            return s;
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Escape) { DialogResult = DialogResult.Cancel; return true; }
+            if (keyData == Keys.Enter) { BrowseRequested = true; DialogResult = DialogResult.Cancel; return true; }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e) { }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.InterpolationMode = InterpolationMode.NearestNeighbor;
+            g.DrawImage(_screen, 0, 0, _screen.Width, _screen.Height);
+            Rectangle hi = _dragging ? DragRect() : HoverRect();
+            using (var dim = new SolidBrush(Color.FromArgb(110, 0, 0, 0)))
+            using (var region = new Region(new Rectangle(Point.Empty, _screen.Size)))
+            {
+                if (!hi.IsEmpty) region.Exclude(hi);
+                g.FillRegion(dim, region);
+            }
+            if (!hi.IsEmpty)
+                using (var pen = new Pen(Color.FromArgb(255, 31, 111, 235), 2)) g.DrawRectangle(pen, hi);
+
+            // podpowiedź i rozmiar
+            string info = _dragging ? hi.Width + " × " + hi.Height
+                        : (_hover != null ? Short(_hover.App, _hover.Title) + " – klik: okno · przeciągnij: obszar · Enter: przeglądaj zrzuty · Esc"
+                                          : "Przeciągnij, żeby zaznaczyć obszar; Enter – przeglądaj zrzuty; Esc anuluje");
+            using (var f = new Font("Segoe UI", 14f * (float)Native.ScaleAt(Cursor.Position), FontStyle.Regular, GraphicsUnit.Pixel))
+            {
+                var size = g.MeasureString(info, f);
+                var at = new PointF(_cur.X + 18, _cur.Y + 22);
+                if (at.X + size.Width > _screen.Width) at.X = _cur.X - size.Width - 18;
+                if (at.Y + size.Height > _screen.Height) at.Y = _cur.Y - size.Height - 22;
+                using (var bg = new SolidBrush(Color.FromArgb(220, 20, 20, 20))) g.FillRectangle(bg, at.X - 4, at.Y - 2, size.Width + 8, size.Height + 4);
+                g.DrawString(info, f, Brushes.White, at);
+            }
+            DrawLoupe(g);
+        }
+
+        /// <summary>Lupa 8× przy kursorze – do dokładnego kadru.</summary>
+        void DrawLoupe(Graphics g)
+        {
+            const int src = 15, zoom = 8; int size = src * zoom;
+            var from = new Rectangle(_cur.X - src / 2, _cur.Y - src / 2, src, src);
+            var at = new Rectangle(_cur.X + 18, _cur.Y - size - 18, size, size);
+            if (at.Right > _screen.Width) at.X = _cur.X - size - 18;
+            if (at.Y < 0) at.Y = _cur.Y + 60;
+            g.InterpolationMode = InterpolationMode.NearestNeighbor;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
+            g.DrawImage(_screen, at, from, GraphicsUnit.Pixel);
+            g.PixelOffsetMode = PixelOffsetMode.Default;
+            using (var pen = new Pen(Color.White, 2)) g.DrawRectangle(pen, at);
+            using (var pen = new Pen(Color.FromArgb(200, 229, 38, 43), 1))
+            {
+                int c = at.X + size / 2, m = at.Y + size / 2;
+                g.DrawRectangle(pen, c - zoom / 2, m - zoom / 2, zoom, zoom);
+            }
+        }
+
+        static string Short(string app, string title)
+        {
+            string s = string.IsNullOrWhiteSpace(title) ? app : (string.IsNullOrWhiteSpace(app) ? title : app + " – " + title);
+            return s != null && s.Length > 60 ? s.Substring(0, 57) + "…" : s;
+        }
+    }
+}

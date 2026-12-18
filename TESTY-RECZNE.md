@@ -1,0 +1,35 @@
+# Testy ręczne na PC (po każdej większej zmianie GUI)
+
+Zaznaczaj [x]. Najpierw `zbuduj.bat` (testy automatyczne rdzenia muszą przejść).
+
+## Start
+- [ ] Dwuklik `dist\nuc-snip.exe` ➜ ikona w zasobniku i dymek „nuc-snip działa”.
+- [ ] Drugi dwuklik ➜ nie ma drugiej ikony, za to startuje zrzut.
+- [ ] Obok exe powstał `nuc-snip-ustawienia.json`.
+
+## Zrzut
+- [ ] Win+Shift+Q ➜ ekran przyciemniony, okno pod kursorem podświetlone, lupa przy kursorze.
+- [ ] Klik w okno ➜ edytor z dokładnie tym oknem (bez cienia/pustych pasów).
+- [ ] Przeciągnięcie ➜ edytor z zaznaczonym obszarem. Esc w nakładce anuluje.
+- [ ] Ekran 100% i (jeśli jest) monitor 125/150% – obraz ostry, kadr się zgadza na obu.
+
+## Edytor
+- [ ] R/A/N/B/T/M zmieniają narzędzie; ramka, strzałka, numer, dymek, tekst, rozmycie rysują się.
+- [ ] Po narysowaniu kursor skacze do pola uwagi; numer na obrazku = numer na liście.
+- [ ] Dymek: tekst z pola pojawia się na obrazku na bieżąco.
+- [ ] Strzałka i dymek: start = wskazany punkt, puszczenie = miejsce numeru/dymku.
+- [ ] Rozmycie zakrywa tekst nieczytelnie. Ctrl+Z cofa, × usuwa uwagę.
+- [ ] Na dole liczba tokenów (obraz + tekst).
+
+## Zapis i schowek
+- [ ] Enter ➜ w folderze zrzutów Windows są PNG z adnotacjami i `.md` o tej samej nazwie.
+- [ ] **claude.ai (Chrome/Edge)**: Ctrl+V wkleja obraz. Czy wkleił się też tekst uwag? ……… Jeśli nie: Win+V ➜ wpis z tekstem.
+- [ ] **Claude Desktop**: Ctrl+V – co się wkleiło (obraz / tekst / oba)? ………
+- [ ] Shift+Enter ➜ sam obraz. Ctrl+Enter ➜ tekst z `@C:\...png`.
+- [ ] Pictures w OneDrive (jeśli dotyczy) – zapis trafia do właściwego folderu.
+
+## Notatnik (projekty i rundy)
+- [ ] Menu ➜ Projekt ➜ Nowy projekt ➜ zrzut trafia do `Zrzuty ekranu\<projekt>\runda-01\`.
+- [ ] Menu ➜ Nowa runda testów (z innym folderem) ➜ następny zrzut w `runda-02` we wskazanym folderze.
+- [ ] Menu ➜ Przekaż rundę agentowi ➜ w schowku treść RUNDA.md, otwiera się folder rundy.
+- [ ] Wklejenie RUNDA.md w Claude: agent rozumie, co poprawić? Uwagi: ………

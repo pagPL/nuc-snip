@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Rdzeń bez GUI: biblioteka do testów. Aplikacja Windows wkompilowuje te same pliki (jeden exe). -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>8.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <RootNamespace>NucSnip.Core</RootNamespace>
+  </PropertyGroup>
+</Project>

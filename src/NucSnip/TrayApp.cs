@@ -1,0 +1,525 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Windows.Forms;
+using NucSnip.Core;
+
+namespace NucSnip
+{
+    /// <summary>Program w zasobniku: skrót, menu projektów i rund, zrzut ➜ edytor ➜ zapis.</summary>
+    sealed class TrayApp : ApplicationContext
+    {
+        readonly string _settingsPath;
+        readonly Settings _settings;
+        readonly NotifyIcon _icon;
+        readonly HotKey _hotkey;
+        readonly Control _ui = new Control(); // do wywołań z innych wątków
+        bool _busy;
+
+        Notebook Notebook => new Notebook(_settings, Native.ScreenshotsFolder());
+
+        public TrayApp()
+        {
+            _settingsPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Brand.Id + "-ustawienia.json");
+            _settings = Settings.Load(_settingsPath);
+            SaveSettings();
+            _ui.CreateControl();
+            var h = _ui.Handle; // wymusza uchwyt na wątku UI
+
+            _hotkey = new HotKey(_settings.HotkeyCandidates());
+            _hotkey.Pressed += Capture;
+            _icon = new NotifyIcon { Icon = AppIcon(), Text = Brand.Id + " (" + HotkeyLabel + ")", Visible = true };
+            _icon.ContextMenuStrip = new ContextMenuStrip();
+            _icon.ContextMenuStrip.Opening += (s, e) => { ReloadSettings(); BuildMenu(); };
+            _icon.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Capture(); };
+            BuildMenu();
+
+            _ui.BeginInvoke((Action)Editors.Prewarm);   // nowy edytor gotowy w tle
+
+            if (!_hotkey.Registered)
+                Tip("Wszystkie skróty są zajęte przez inne programy. Zrzut: klik w ikonę. Własny skrót: „Hotkey” w pliku ustawień.", ToolTipIcon.Warning);
+            else if (!string.Equals(_hotkey.Active, _settings.Hotkey, StringComparison.OrdinalIgnoreCase))
+                Tip(_settings.Hotkey + " zajmuje inny program, więc zrzut robisz skrótem " + _hotkey.Active + " (albo klik w ikonę).", ToolTipIcon.Info);
+            else
+                Tip(Brand.Id + " działa. Zrzut: " + _hotkey.Active + " albo klik w ikonę.", ToolTipIcon.Info);
+        }
+
+        /// <summary>Wywoływane, gdy ktoś uruchomi nuc-snip.exe drugi raz – robimy zrzut.</summary>
+        string HotkeyLabel => _hotkey.Registered ? _hotkey.Active : "klik w ikonę";
+
+        public void CaptureFromOtherThread() => _ui.BeginInvoke((Action)Capture);
+
+        /// <summary>Wczytuje zmiany z pliku (np. po edycji w Notatniku), zanim cokolwiek nadpisze plik.</summary>
+        void ReloadSettings()
+        {
+            if (_editor != null) return;
+            try
+            {
+                var fresh = Settings.Load(_settingsPath);
+                foreach (var f in typeof(Settings).GetFields()) if (!f.IsLiteral && !f.IsInitOnly) f.SetValue(_settings, f.GetValue(fresh));
+            }
+            catch { }
+        }
+
+        void SaveSettings()
+        {
+            try { Json.Save(_settingsPath, _settings); }
+            catch (Exception ex) { Debug.WriteLine(ex); } // np. exe w folderze tylko do odczytu – działamy na domyślnych
+        }
+
+        // ---------- menu ----------
+
+        void BuildMenu()
+        {
+            var m = _icon.ContextMenuStrip;
+            m.Items.Clear();
+            var nb = Notebook;
+            var active = nb.Active;
+            m.Items.Add(new ToolStripMenuItem("Zrzut  (" + HotkeyLabel + ")", null, (s, e) => Capture()) { Font = new Font(m.Font, FontStyle.Bold) });
+            m.Items.Add("Przeglądaj zrzuty (ostatnie zdjęcie, ← →)", null, (s, e) => OpenLatest());
+            m.Items.Add("Zrzut za 3 s (żeby otworzyć menu / dymek)", null, (s, e) => Delayed(3));
+            if (_last != null) m.Items.Add("Kopiuj ostatni zrzut ponownie", null, (s, e) => CopyLast());
+            if (_lastPng != null) m.Items.Add("Popraw ostatni zrzut (kolory, uwagi)", null, (s, e) => OpenFile(_lastPng));
+            m.Items.Add(new ToolStripSeparator());
+
+            var proj = new ToolStripMenuItem("Projekt: " + (active?.Name ?? "brak – folder zrzutów"));
+            proj.DropDownItems.Add(new ToolStripMenuItem("(bez projektu)", null, (s, e) => SetActive("")) { Checked = active == null });
+            foreach (var p in _settings.Projects.Where(p => !p.Archived))
+            {
+                var name = p.Name;
+                proj.DropDownItems.Add(new ToolStripMenuItem(name, null, (s, e) => SetActive(name)) { Checked = active != null && active.Name == name });
+            }
+            proj.DropDownItems.Add(new ToolStripSeparator());
+            proj.DropDownItems.Add("Nowy projekt…", null, (s, e) => NewProject());
+            if (active != null)
+            {
+                proj.DropDownItems.Add("Folder projektu…", null, (s, e) => ChooseProjectFolder(active));
+                proj.DropDownItems.Add("Kontekst dla AI…" + (string.IsNullOrWhiteSpace(active.Context) ? "" : "  (" + Short(active.Context) + ")"), null, (s, e) =>
+                {
+                    var c = Ask.Text(null, "Kontekst – " + active.Name, "Jedna linijka dla modelu AI, np. „repo nuc-portal, strona logowania”:", active.Context);
+                    if (c != null) { active.Context = c; SaveSettings(); }
+                });
+                proj.DropDownItems.Add("Archiwizuj „" + active.Name + "”", null, (s, e) => { active.Archived = true; SetActive(""); });
+            }
+            m.Items.Add(proj);
+
+            if (active != null)
+            {
+                m.Items.Add("Nowa runda testów…", null, (s, e) => NewRound(active));
+                m.Items.Add("Przekaż rundę agentowi (kopiuj RUNDA.md)", null, (s, e) => HandOver(active, false));
+                m.Items.Add("Przekaż rundę – @ścieżka dla agenta AI", null, (s, e) => HandOver(active, true));
+                m.Items.Add("Otwórz folder projektu", null, (s, e) => OpenFolder(nb.ProjectFolder(active)));
+            }
+            m.Items.Add("Otwórz folder zrzutów", null, (s, e) => OpenFolder(nb.ScreenshotsFolder));
+            m.Items.Add(new ToolStripSeparator());
+            m.Items.Add(new ToolStripMenuItem("Porównanie: drugi zrzut obok w otwartym edytorze", null, (s, e) => { _settings.CompareMode = !_settings.CompareMode; SaveSettings(); }) { Checked = _settings.CompareMode });
+            m.Items.Add(new ToolStripMenuItem("Prosty edytor (stary wygląd)", null, (s, e) => { _settings.ClassicEditor = !_settings.ClassicEditor; SaveSettings(); }) { Checked = _settings.ClassicEditor });
+            m.Items.Add("Folder przeglądania…  (" + Short(BrowseFolder) + ")", null, (s, e) => ChooseBrowseFolder());
+            m.Items.Add(new ToolStripMenuItem("Zdjęcia: „Opisz w " + Brand.Id + "” w Eksploratorze", null, (s, e) =>
+            {
+                try
+                {
+                    bool on = !ExplorerIntegration; ExplorerIntegration = on;
+                    Tip(on ? "Gotowe. Prawy klik na zdjęciu ➜ „Opisz w " + Brand.Id + "”. Żeby Enter / dwuklik otwierał " + Brand.Id + ": prawy klik ➜ Otwórz za pomocą ➜ Wybierz inną aplikację ➜ " + Brand.Id + " ➜ Zawsze."
+                           : "Usunięto z Eksploratora.", ToolTipIcon.Info);
+                }
+                catch (Exception ex) { Tip("Nie udało się: " + ex.Message, ToolTipIcon.Error); }
+            }) { Checked = SafeExplorer() });
+            m.Items.Add(new ToolStripMenuItem("Uruchamiaj razem z Windows", null, (s, e) =>
+            {
+                try { Autostart = !Autostart; Tip(Autostart ? Brand.Id + " będzie startował z Windows." : Brand.Id + " nie będzie startował z Windows.", ToolTipIcon.Info); }
+                catch (Exception ex) { Tip("Nie udało się: " + ex.Message, ToolTipIcon.Error); }
+            }) { Checked = SafeAutostart() });
+            m.Items.Add("Ustawienia (plik; skrót zmienia się po ponownym uruchomieniu)", null, (s, e) => { SaveSettings(); Process.Start("notepad.exe", "\"" + _settingsPath + "\""); });
+            m.Items.Add("Zakończ", null, (s, e) => ExitThread());
+        }
+
+        static string Short(string t) => t.Length > 30 ? t.Substring(0, 29) + "…" : t;
+
+        // ---------- zrzut z opóźnieniem i ponowne kopiowanie ----------
+
+        Snip _last; string _lastPng; OutputMode _lastMode; double _lastDpi;
+
+        void Delayed(int seconds)
+        {
+            Tip("Zrzut za " + seconds + " s – otwórz teraz menu albo dymek.", ToolTipIcon.Info);
+            var t = new Timer { Interval = seconds * 1000 };
+            t.Tick += (s, e) => { t.Stop(); t.Dispose(); Capture(); };
+            t.Start();
+        }
+
+        void CopyLast()
+        {
+            if (_last == null || !File.Exists(_lastPng)) { Tip("Brak ostatniego zrzutu.", ToolTipIcon.Warning); return; }
+            try
+            {
+                using (var b = new Bitmap(_lastPng))
+                using (var small = _settings.AgentSizeOnClipboard ? Renderer.Resize(b, _last.AgentWidth, _last.AgentHeight) : (Bitmap)b.Clone())
+                {
+                    if (_lastMode == OutputMode.ClaudeCode) Output.SetClipboard(() => Clipboard.SetText(Prompt.ForClaudeCode(_last, _lastPng)));
+                    else if (_lastMode == OutputMode.People)
+                        using (var leg = Renderer.WithLegend(b, Prompt.ForChat(_last), Math.Max(1.0, _lastDpi))) Output.CopyForPeople(leg, Prompt.ForChat(_last));
+                    else Output.CopyImageAndText(small, _lastMode == OutputMode.ImageOnly ? null : Prompt.ForChat(_last));
+                }
+                Tip("Skopiowano ponownie: " + _last.FileName, ToolTipIcon.Info);
+            }
+            catch (Exception ex) { Tip("Błąd: " + ex.Message, ToolTipIcon.Error); }
+        }
+
+        static bool SafeAutostart() { try { return Autostart; } catch { return false; } }
+
+        void SetActive(string name) { _settings.ActiveProject = name; SaveSettings(); }
+
+        void NewProject()
+        {
+            string name = Ask.Text(null, "Nowy projekt", "Nazwa projektu (zeszytu), np. nuc-portal:");
+            if (string.IsNullOrWhiteSpace(name)) return;
+            Notebook.AddProject(name);
+            SaveSettings();
+            Tip("Aktywny projekt: " + name + ". Zrzuty trafią do jego folderu, runda 01.", ToolTipIcon.Info);
+        }
+
+        bool ChooseProjectFolder(Project p)
+        {
+            using (var d = new FolderBrowserDialog { Description = "Gdzie zapisywać zrzuty projektu „" + p.Name + "”?", ShowNewFolderButton = true })
+            {
+                d.SelectedPath = Notebook.ProjectFolder(p);
+                if (d.ShowDialog() != DialogResult.OK) return false;
+                p.Folder = d.SelectedPath; SaveSettings();
+                return true;
+            }
+        }
+
+        void NewRound(Project p)
+        {
+            string goal = Ask.Text(null, "Nowa runda testów – " + p.Name, "Co testujesz w tej rundzie? (może być puste)");
+            if (goal == null) return;
+            if (MessageBox.Show("Zapisywać tę rundę w innym folderze niż dotąd?\n\nTeraz: " + Notebook.ProjectFolder(p),
+                                Brand.Id, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                ChooseProjectFolder(p);
+            string f = Notebook.NewRound(p, goal);
+            Tip("Nowa runda: " + p.Name + " / " + Path.GetFileName(f), ToolTipIcon.Info);
+        }
+
+        void HandOver(Project p, bool claudeCode)
+        {
+            string md = Notebook.HandOver(p);
+            if (md == null) { Tip("Brak zrzutów w bieżącej rundzie.", ToolTipIcon.Warning); return; }
+            if (claudeCode)
+                Output.SetClipboard(() => Clipboard.SetText("Przeczytaj uwagi z rundy testów i popraw je: @" + md));
+            else
+            {
+                Output.SetClipboard(() => Clipboard.SetText(File.ReadAllText(md, Encoding.UTF8)));
+                OpenFolder(Path.GetDirectoryName(md)); // obrazki do przeciągnięcia, gdy opis nie wystarczy
+            }
+            Tip("Runda przekazana i zamknięta – skopiowano. Następny zrzut otworzy nową rundę.", ToolTipIcon.Info);
+        }
+
+        static void OpenFolder(string f)
+        {
+            Directory.CreateDirectory(f);
+            Process.Start("explorer.exe", "\"" + f + "\"");
+        }
+
+        void Tip(string text, ToolTipIcon icon) => _icon.ShowBalloonTip(4000, Brand.Id, text, icon);
+
+        // ---------- zrzut ----------
+
+        ISnipEditor _editor;   // otwarty edytor (tryb porównania dokłada do niego kolejny zrzut)
+
+        sealed class Grab : IDisposable
+        {
+            public Bitmap Crop; public double Dpi; public Native.WindowInfo Window; public bool Browse;
+            public Office.Info Doc = new Office.Info();
+            public void Dispose() => Crop?.Dispose();
+        }
+
+        /// <summary>Zamrożony ekran ➜ wybór okna/obszaru. null = anulowano.</summary>
+        static Grab GrabRegion(IntPtr skip)
+        {
+            var vs = SystemInformation.VirtualScreen;
+            var windows = Native.VisibleWindows(skip);
+            using (var screen = new Bitmap(vs.Width, vs.Height))
+            {
+                using (var g = Graphics.FromImage(screen)) g.CopyFromScreen(vs.Location, Point.Empty, vs.Size);
+                Rectangle sel; Native.WindowInfo win;
+                using (var ov = new OverlayForm(screen, vs, windows))
+                {
+                    if (ov.ShowDialog() != DialogResult.OK) return ov.BrowseRequested ? new Grab { Browse = true } : null;
+                    sel = ov.Selection; win = ov.Window;
+                }
+                double dpi = Native.ScaleAt(new Point(sel.X + sel.Width / 2 + vs.X, sel.Y + sel.Height / 2 + vs.Y));
+                return new Grab { Crop = screen.Clone(sel, screen.PixelFormat), Dpi = dpi, Window = win, Doc = Office.Detect(win) };
+            }
+        }
+
+        /// <summary>Opis źródła zrzutu; gdy okno nie ma tytułu (pulpit, pasek zadań, menu Start) – zamiennik zamiast pustki.</summary>
+        static string Source(Native.WindowInfo win)
+        {
+            if (win == null) return "pulpit / obszar ekranu";
+            string app = string.IsNullOrWhiteSpace(win.App) ? (win.Process ?? "") : win.App;
+            if (string.IsNullOrWhiteSpace(win.Title)) return string.IsNullOrWhiteSpace(app) ? "pulpit / obszar ekranu" : app;
+            return string.IsNullOrWhiteSpace(app) ? "„" + win.Title + "”" : app + " „" + win.Title + "”";
+        }
+
+        void Capture()
+        {
+            if (_busy)
+            {
+                if (_editor != null && _settings.CompareMode) CaptureIntoEditor();
+                return;
+            }
+            _busy = true;
+            try
+            {
+                var taken = DateTime.Now;
+                Grab grab0 = GrabRegion(IntPtr.Zero);
+                if (grab0 != null && grab0.Browse) { _busy = false; OpenLatest(); return; }
+                using (var grab = grab0)
+                    if (grab != null) Edit(grab, taken);
+            }
+            catch (Exception ex)
+            {
+                Tip("Błąd: " + ex.Message, ToolTipIcon.Error);
+            }
+            finally { _busy = false; _editor = null; }
+        }
+
+        bool _comparing;
+        void CaptureIntoEditor()
+        {
+            if (_comparing) return;
+            _comparing = true;
+            var ed = _editor;
+            try
+            {
+                ed.HideForCapture(true);        // edytor znika na czas zrzutu, ale zostaje otwarty
+                Application.DoEvents();
+                System.Threading.Thread.Sleep(200);
+                using (var grab = GrabRegion(ed.Window.Handle))
+                    if (grab != null && !grab.Browse) ed.Append(grab.Crop, Source(grab.Window));
+            }
+            catch (Exception ex) { Tip("Błąd: " + ex.Message, ToolTipIcon.Error); }
+            finally
+            {
+                ed.HideForCapture(false); ed.Window.Activate(); Native.SetForegroundWindow(ed.Window.Handle);
+                _comparing = false;
+            }
+        }
+
+        void Edit(Grab grab, DateTime taken)
+        {
+            var win = grab.Window;
+            using (var ed = Editors.Create(_settings.ClassicEditor, grab.Crop, grab.Dpi, Source(win), _settings, SaveSettings))
+            {
+                _editor = ed;
+                var result = ed.ShowDialog();
+                _editor = null;
+                if (result != DialogResult.OK) return;
+                var snip = ed.BuildSnip();
+                snip.Taken = taken;
+                snip.AppName = win?.App ?? "";
+                snip.WindowTitle = win?.Title ?? "";
+                snip.Document = grab.Doc.Document; snip.Location = grab.Doc.Location;
+                var r = Output.Save(ed.Image, snip, grab.Dpi, ed.Mode, _settings, Notebook);
+                _last = snip; _lastPng = r.PngPath; _lastMode = ed.Mode == OutputMode.SaveOnly ? OutputMode.Chat : ed.Mode; _lastDpi = grab.Dpi;
+                SaveSettings();
+                Tip(r.Message, ToolTipIcon.Info);
+            }
+        }
+
+        // ---------- przeglądarka zrzutów ----------
+
+        string BrowseFolder => string.IsNullOrWhiteSpace(_settings.BrowseFolder) ? Notebook.ScreenshotsFolder : _settings.BrowseFolder;
+
+        /// <summary>Wczytuje zdjęcie bez blokowania pliku (telefon/OneDrive mogą go jeszcze zapisywać).</summary>
+        /// <summary>Zdjęcie do edytora; nasz zapisany zrzut wraca jako czysty obraz + znaczniki.</summary>
+        static Loaded LoadForEdit(string path)
+        {
+            if (EditStore.Has(path))
+            {
+                var snip = EditStore.Load(path);
+                if (snip != null)
+                {
+                    var clean = LoadImage(EditStore.CleanPath(path));
+                    double dpi = snip.Width > 0 && snip.AgentWidth > 0 ? Math.Max(1.0, snip.Width / (double)snip.AgentWidth) : clean.Item2;
+                    return new Loaded { Image = clean.Item1, Dpi = dpi, Existing = snip };
+                }
+            }
+            var img = LoadImage(path);
+            return new Loaded { Image = img.Item1, Dpi = img.Item2 };
+        }
+
+        static Tuple<Bitmap, double> LoadImage(string path)
+        {
+            byte[] bytes = File.ReadAllBytes(path);
+            using (var ms = new MemoryStream(bytes))
+            using (var img = System.Drawing.Image.FromStream(ms))
+            {
+                var bmp = new Bitmap(img.Width, img.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(bmp)) g.DrawImage(img, 0, 0, img.Width, img.Height);
+                return Tuple.Create(bmp, Browse.GuessScale(bmp.Width, bmp.Height));
+            }
+        }
+
+        /// <summary>Ostatnie zdjęcie z folderu zrzutów (albo folderu telefonu z ustawień).</summary>
+        void OpenLatest()
+        {
+            var files = Browse.Images(BrowseFolder);
+            if (files.Count == 0) { Tip("Brak zdjęć w: " + BrowseFolder, ToolTipIcon.Warning); return; }
+            OpenFile(files.Last());
+        }
+
+        public void OpenFromOtherThread(string path) => _ui.BeginInvoke((Action)(() => OpenFile(path)));
+
+        public void OpenFile(string path)
+        {
+            if (_busy) { _editor?.Window.Activate(); return; }
+            if (!File.Exists(path) || !Browse.IsImage(path)) { Tip("To nie jest zdjęcie: " + path, ToolTipIcon.Warning); return; }
+            _busy = true;
+            try
+            {
+                var files = Browse.Images(Path.GetDirectoryName(path));
+                int i = files.FindIndex(f => string.Equals(f, path, StringComparison.OrdinalIgnoreCase));
+                if (i < 0) { files.Add(path); i = files.Count - 1; }
+                var first = LoadForEdit(path);
+                using (var ed = Editors.Create(_settings.ClassicEditor, first.Image, first.Dpi, Path.GetFileName(path), _settings, SaveSettings))
+                {
+                    ed.EnableBrowse(files, i, LoadForEdit);
+                    ed.ApplyExisting(first.Existing);
+                    _editor = ed;
+                    var result = ed.ShowDialog();
+                    _editor = null;
+                    if (result == DialogResult.OK)
+                    {
+                        string file = ed.CurrentFile;
+                        var snip = ed.BuildSnip();
+                        Output.Result r;
+                        if (ed.Existing != null)
+                        {
+                            // poprawa zapisanego zrzutu: zostają dane z pierwszego zapisu, nadpisujemy PNG i .md
+                            var ex = ed.Existing;
+                            snip.Taken = ex.Taken; snip.AppName = ex.AppName; snip.WindowTitle = ex.WindowTitle;
+                            snip.Document = ex.Document; snip.Location = ex.Location; snip.Context = string.IsNullOrEmpty(snip.Context) ? ex.Context : snip.Context;
+                            if (string.IsNullOrEmpty(snip.Project)) snip.Project = ex.Project;
+                            r = Output.Save(ed.Image, snip, ed.Dpi, ed.Mode, _settings, Notebook, null, file);
+                        }
+                        else
+                        {
+                            snip.Taken = File.GetLastWriteTime(file);
+                            snip.WindowTitle = Path.GetFileName(file);
+                            snip.Document = file;   // oryginał (np. zrzut z telefonu)
+                            r = Output.Save(ed.Image, snip, ed.Dpi, ed.Mode, _settings, Notebook, file);
+                        }
+                        _last = snip; _lastPng = r.PngPath; _lastMode = ed.Mode == OutputMode.SaveOnly ? OutputMode.Chat : ed.Mode;
+                        SaveSettings();
+                        Tip(r.Message, ToolTipIcon.Info);
+                    }
+                    ed.Image?.Dispose();
+                }
+            }
+            catch (Exception ex) { Tip("Błąd: " + ex.Message, ToolTipIcon.Error); }
+            finally { _busy = false; _editor = null; }
+        }
+
+        void ChooseBrowseFolder()
+        {
+            using (var d = new FolderBrowserDialog { Description = "Folder ze zrzutami do przeglądania (np. zrzuty z telefonu w OneDrive)", ShowNewFolderButton = false })
+            {
+                d.SelectedPath = BrowseFolder;
+                if (d.ShowDialog() != DialogResult.OK) return;
+                _settings.BrowseFolder = d.SelectedPath; SaveSettings();
+                Tip("Przeglądanie: " + d.SelectedPath, ToolTipIcon.Info);
+            }
+        }
+
+        // ---------- „Otwórz za pomocą” w Eksploratorze ----------
+
+        const string AppKey = @"Software\Classes\Applications\" + Brand.Id + ".exe";
+        const string VerbKey = @"Software\Classes\SystemFileAssociations\image\shell\" + Brand.Id;
+
+        static bool ExplorerIntegration
+        {
+            get { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(VerbKey + @"\command")) return k?.GetValue("") is string v && v.IndexOf(Application.ExecutablePath, StringComparison.OrdinalIgnoreCase) >= 0; }
+            set
+            {
+                var cu = Microsoft.Win32.Registry.CurrentUser;
+                string cmd = "\"" + Application.ExecutablePath + "\" \"%1\"";
+                if (value)
+                {
+                    using (var k = cu.CreateSubKey(AppKey)) k.SetValue("FriendlyAppName", Brand.Id + " – opisz zrzut dla AI");
+                    using (var k = cu.CreateSubKey(AppKey + @"\shell\open\command")) k.SetValue("", cmd);
+                    using (var k = cu.CreateSubKey(AppKey + @"\SupportedTypes"))
+                        foreach (var e in new[] { ".png", ".jpg", ".jpeg", ".bmp" }) k.SetValue(e, "");
+                    using (var k = cu.CreateSubKey(VerbKey)) { k.SetValue("", "Opisz w " + Brand.Id); k.SetValue("Icon", Application.ExecutablePath); }
+                    using (var k = cu.CreateSubKey(VerbKey + @"\command")) k.SetValue("", cmd);
+                }
+                else
+                {
+                    cu.DeleteSubKeyTree(AppKey, false);
+                    cu.DeleteSubKeyTree(VerbKey, false);
+                }
+                Native.ShellChanged();
+            }
+        }
+
+        static bool SafeExplorer() { try { return ExplorerIntegration; } catch { return false; } }
+
+        // ---------- uruchamianie z Windows ----------
+
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+        internal static bool Autostart
+        {
+            get
+            {
+                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey))
+                    return k?.GetValue(Brand.Id) is string v && v.IndexOf(Application.ExecutablePath, StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+            set
+            {
+                using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey))
+                {
+                    if (value) k.SetValue(Brand.Id, "\"" + Application.ExecutablePath + "\"");
+                    else k.DeleteValue(Brand.Id, false);
+                }
+            }
+        }
+
+        /// <summary>Ikona wariantu (wbudowana w exe, z folderu wariantu); zapasowo rysowana.</summary>
+        static Icon AppIcon()
+        {
+            try { var i = Icon.ExtractAssociatedIcon(Application.ExecutablePath); if (i != null) return new Icon(i, SystemInformation.SmallIconSize); } catch { }
+            return MakeIcon();
+        }
+
+        static Icon MakeIcon()
+        {
+            using (var b = new Bitmap(32, 32))
+            {
+                using (var g = Graphics.FromImage(b))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.Clear(Color.Transparent);
+                    using (var pen = new Pen(Color.FromArgb(31, 111, 235), 3) { DashStyle = DashStyle.Dash }) g.DrawRectangle(pen, 3, 3, 24, 20);
+                    using (var br = new SolidBrush(Color.FromArgb(229, 38, 43))) g.FillEllipse(br, 16, 15, 15, 15);
+                    using (var f = new Font("Segoe UI", 8f, FontStyle.Bold, GraphicsUnit.Pixel))
+                        g.DrawString("1", f, Brushes.White, 20.5f, 16.5f);
+                }
+                return Icon.FromHandle(b.GetHicon());
+            }
+        }
+
+        protected override void ExitThreadCore()
+        {
+            _icon.Visible = false;
+            _icon.Dispose();
+            _hotkey.Dispose();
+            base.ExitThreadCore();
+        }
+    }
+}

@@ -1,0 +1,36 @@
+# Zmiany
+
+Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVer](https://semver.org/lang/pl/)
+(`MAJOR.MINOR.PATCH`: MINOR = nowe funkcje, PATCH = poprawki). Każde wydanie = tag `vX.Y.Z` + pliki exe w Releases.
+
+## [Nieopublikowane]
+
+## [0.2.0] – 2026-12-18
+
+### Dodane
+- Nowy edytor w WebView2 (silnik Edge wbudowany w Windows): nowoczesny, płynny wygląd w kolorach wariantu,
+  okno przygotowane w tle (otwiera się od razu), zapamiętany pełny ekran albo okno na miarę zrzutu.
+- Wybór „Obraz dla AI: Mniejszy / Pełny” z rozmiarem w px i tokenami – decyzja po zrzucie.
+- Podpowiedzi na dolnym pasku, włącznik „Opisy” (F1), włącznik „Autostart”.
+- Ctrl+Y – ponów; Ctrl+Z działa także podczas pisania uwagi.
+- Tryb „Dla ludzi” (Teams, mail): obraz z legendą uwag.
+- Warianty z jednego kodu (`-p:Brand=`): własna nazwa, logo, kolory i ustawienia.
+- Menu ikony: „Prosty edytor (stary wygląd)” – zapasowy edytor, gdy WebView2 nie działa.
+
+### Zmienione
+- Strzałka i dymek: zaczynasz na wskazanym punkcie, puszczasz tam, gdzie ma stać numer lub dymek.
+- Przesuwanie (V): zaznaczony znacznik ma pierwszeństwo, łapanie po rzeczywistym kształcie.
+- Napisy „AI / model AI” zamiast nazwy jednego modelu.
+- `zbuduj.bat` buduje program także wtedy, gdy test nie przejdzie (wyświetla ostrzeżenie).
+
+### Poprawione
+- Numer znacznika widoczny już w trakcie rysowania i nie zasłonięty przez uchwyt.
+- Test notatnika zależny od strefy czasowej.
+
+## [0.1.0] – 2026-12-17
+
+### Dodane
+- Pierwsza wersja: skrót Win+Shift+Q, zamrożony ekran, wybór okna/obszaru, ramka, strzałka, numer, dymek, tekst,
+  rozmycie, uwagi 1..n, zapis PNG + `.md`, schowek obraz + tekst, `@ścieżka` dla agenta w terminalu,
+  projekty i rundy testów, przeglądarka zrzutów (← →), porównanie dwóch zrzutów, poprawianie zapisanych zrzutów,
+  kolor = status, plik i miejsce w Office.

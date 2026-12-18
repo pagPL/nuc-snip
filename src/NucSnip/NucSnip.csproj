@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- .NET Framework 4.8 jest wbudowany w Windows 10/11: exe bez instalacji, < 1 MB.
+       Pliki rdzenia są wkompilowane bezpośrednio, więc wynik to jeden nuc-snip.exe. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>8.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <!-- wariant: nuc (domyślny) albo własny: -p:Brand=nazwa -p:BrandDir=folder z icon.ico, logo.png, Brand.cs -->
+    <Brand Condition="'$(Brand)' == ''">nuc</Brand>
+    <BrandDir Condition="'$(BrandDir)' == ''">$(MSBuildThisFileDirectory)..\..\assets\$(Brand)</BrandDir>
+    <AssemblyName>$(Brand)-snip</AssemblyName>
+    <DefineConstants Condition="Exists('$(BrandDir)\Brand.cs')">$(DefineConstants);BRAND_EXTERNAL</DefineConstants>
+    <ApplicationIcon>$(BrandDir)\icon.ico</ApplicationIcon>
+    <BaseOutputPath>bin\$(Brand)\</BaseOutputPath>
+    <RootNamespace>NucSnip</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Version>0.2.0</Version>
+    <Product>$(Brand)-snip</Product>
+    <Authors>pagPL</Authors>
+    <Company>pagPL</Company>
+    <Copyright>Copyright (c) 2026 pagPL, licencja MIT</Copyright>
+    <Description>Zrzuty ekranu z adnotacjami dla AI</Description>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\NucSnip.Core\*.cs" Link="Core\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(BrandDir)\logo.png" LogicalName="logo.png" />
+    <Compile Include="$(BrandDir)\Brand.cs" Condition="Exists('$(BrandDir)\Brand.cs')" Link="Brand.%(Filename).cs" />
+    <EmbeddedResource Include="web\editor.html" LogicalName="editor.html" />
+    <!-- WebView2 (silnik Edge z Windows) wbudowany w exe: biblioteki .NET + loader dla x64/x86/arm64 -->
+    <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)\lib\net462\Microsoft.Web.WebView2.Core.dll" LogicalName="wv2.core.dll" />
+    <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)\lib\net462\Microsoft.Web.WebView2.WinForms.dll" LogicalName="wv2.winforms.dll" />
+    <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)\runtimes\win-x64\native\WebView2Loader.dll" LogicalName="wv2.loader.x64.dll" />
+    <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)\runtimes\win-x86\native\WebView2Loader.dll" LogicalName="wv2.loader.x86.dll" />
+    <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)\runtimes\win-arm64\native\WebView2Loader.dll" LogicalName="wv2.loader.arm64.dll" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Runtime.Serialization" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- pozwala zbudować net48 także bez Visual Studio (i na Linuksie w chmurze) -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <!-- tylko do kompilacji; w exe biblioteki są zasobami (patrz wyżej), więc dist\ ma dalej jeden plik -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" GeneratePathProperty="true" ExcludeAssets="build;buildTransitive" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
