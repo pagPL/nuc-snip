@@ -17,6 +17,7 @@ namespace NucSnip
         readonly Settings _settings;
         readonly NotifyIcon _icon;
         readonly HotKey _hotkey;
+        readonly KeyHook _winShiftS;   // przejęty Win+Shift+S (null = wyłączony w ustawieniach)
         readonly Control _ui = new Control(); // do wywołań z innych wątków
         bool _busy;
 
@@ -32,6 +33,11 @@ namespace NucSnip
 
             _hotkey = new HotKey(_settings.HotkeyCandidates());
             _hotkey.Pressed += Capture;
+            if (!_settings.KeepWinShiftS)
+            {
+                _winShiftS = new KeyHook();
+                _winShiftS.Pressed += () => _ui.BeginInvoke((Action)Capture); // hak musi oddać sterowanie od razu
+            }
             _icon = new NotifyIcon { Icon = AppIcon(), Text = Brand.Id + " (" + HotkeyLabel + ")", Visible = true };
             _icon.ContextMenuStrip = new ContextMenuStrip();
             _icon.ContextMenuStrip.Opening += (s, e) => { ReloadSettings(); BuildMenu(); };
@@ -40,16 +46,15 @@ namespace NucSnip
 
             _ui.BeginInvoke((Action)Editors.Prewarm);   // nowy edytor gotowy w tle
 
-            if (!_hotkey.Registered)
+            // start po cichu – komunikat tylko, gdy żaden skrót nie działa
+            if (!_hotkey.Registered && !(_winShiftS?.Active ?? false))
                 Tip("Wszystkie skróty są zajęte przez inne programy. Zrzut: klik w ikonę. Własny skrót: „Hotkey” w pliku ustawień.", ToolTipIcon.Warning);
-            else if (!string.Equals(_hotkey.Active, _settings.Hotkey, StringComparison.OrdinalIgnoreCase))
-                Tip(_settings.Hotkey + " zajmuje inny program, więc zrzut robisz skrótem " + _hotkey.Active + " (albo klik w ikonę).", ToolTipIcon.Info);
-            else
-                Tip(Brand.Id + " działa. Zrzut: " + _hotkey.Active + " albo klik w ikonę.", ToolTipIcon.Info);
         }
 
         /// <summary>Wywoływane, gdy ktoś uruchomi nuc-snip.exe drugi raz – robimy zrzut.</summary>
-        string HotkeyLabel => _hotkey.Registered ? _hotkey.Active : "klik w ikonę";
+        string HotkeyLabel => SystemHotkey.Describe(_winShiftS?.Active ?? false, _hotkey.Registered ? _hotkey.Active : "");
+        /// <summary>Jeden (pierwszy) skrót – do dłuższych podpowiedzi.</summary>
+        string HotkeyShort => HotkeyLabel.Split(',')[0];
 
         public void CaptureFromOtherThread() => _ui.BeginInvoke((Action)Capture);
 
@@ -86,7 +91,7 @@ namespace NucSnip
             var recent = Recent.Alive(_settings.RecentSnips);
             if (recent.Count > 0 || DraftStore.Has)
             {
-                m.Items.Add("Wróć do ostatniego opisu  (" + HotkeyLabel + ", potem Ctrl+Z)", null, (s, e) => RestoreLast());
+                m.Items.Add("Wróć do ostatniego opisu  (" + HotkeyShort + ", potem Ctrl+Z)", null, (s, e) => RestoreLast());
                 var list = new ToolStripMenuItem("Ostatnie opisy");
                 if (DraftStore.Has) list.DropDownItems.Add("Niezapisany szkic  (" + DraftStore.Time.Value.ToString("HH:mm") + ")", null, (s, e) => RestoreDraft());
                 foreach (var p in recent)
@@ -178,7 +183,7 @@ namespace NucSnip
                 snip.AppName = grab.Window?.App ?? ""; snip.WindowTitle = grab.Window?.Title ?? "";
                 snip.Document = grab.Doc.Document; snip.Location = grab.Doc.Location;
                 DraftStore.Save(snip, p => ed.Image.Save(p, System.Drawing.Imaging.ImageFormat.Png));
-                Tip("Zamknięto bez zapisu. Uwagi są w szkicu: " + HotkeyLabel + ", potem Ctrl+Z.", ToolTipIcon.Info);
+                Tip("Zamknięto bez zapisu. Uwagi są w szkicu: " + HotkeyShort + ", potem Ctrl+Z.", ToolTipIcon.Info);
             }
             catch (Exception ex) { Debug.WriteLine(ex); }
         }
@@ -591,6 +596,7 @@ namespace NucSnip
             _icon.Visible = false;
             _icon.Dispose();
             _hotkey.Dispose();
+            _winShiftS?.Dispose();
             base.ExitThreadCore();
         }
     }
