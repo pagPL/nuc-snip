@@ -26,6 +26,10 @@ Zaznaczaj [x]. Najpierw `zbuduj.bat` (testy automatyczne rdzenia muszą przejś�
 - [ ] **claude.ai (Chrome/Edge)**: Ctrl+V wkleja obraz. Czy wkleił się też tekst uwag? ……… Jeśli nie: Win+V ➜ wpis z tekstem.
 - [ ] **Claude Desktop**: Ctrl+V – co się wkleiło (obraz / tekst / oba)? ………
 - [ ] Shift+Enter ➜ sam obraz. Ctrl+Enter ➜ tekst z `@C:\...png`.
+- [ ] Pisząc opis: Enter tylko kończy pisanie (dymek „Opis gotowy”), drugi Enter kopiuje.
+- [ ] Po wysłaniu: skrót zrzutu ➜ Ctrl+Z ➜ ten sam zrzut ze znacznikami i uwagami; Enter nadpisuje.
+- [ ] Esc ➜ Zamknij ➜ skrót zrzutu ➜ Ctrl+Z ➜ szkic wraca (menu ➜ „Ostatnie opisy” ➜ „Niezapisany szkic”).
+- [ ] 12+ uwag w małym oknie: lista się przewija, nagłówek „Uwagi (n)” zostaje u góry.
 - [ ] Pictures w OneDrive (jeśli dotyczy) – zapis trafia do właściwego folderu.
 
 ## Notatnik (projekty i rundy)

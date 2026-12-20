@@ -74,6 +74,11 @@ body.nolabels #hint { visibility: hidden; }
 
 /* ---------- panel boczny ---------- */
 #side { grid-area: side; min-width: 0; overflow: hidden; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); background: var(--side); }
+/* formularz i uwagi przewijają się razem – przy wielu uwagach formularz ucieka w górę, a lista ma całą wysokość */
+#scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #b9bcc2 transparent; }
+#scroll::-webkit-scrollbar { width: 10px; }
+#scroll::-webkit-scrollbar-thumb { background: #b9bcc2; border-radius: 6px; border: 2px solid var(--side); }
+#scroll::-webkit-scrollbar-thumb:hover { background: #9a9da4; }
 #form { padding: 14px 16px 6px; display: grid; gap: 10px; }
 .field label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 5px; text-transform: uppercase; letter-spacing: .04em; }
 .row { display: flex; gap: 6px; }
@@ -92,10 +97,13 @@ select:focus, input[type=text]:focus { border-color: var(--accent); box-shadow: 
 .icon-btn { flex: none; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); cursor: pointer; font-size: 18px; }
 .icon-btn:hover { border-color: var(--accent); }
 
-#notesHead { display: flex; align-items: baseline; justify-content: space-between; padding: 6px 16px 6px; }
+#notesHead { display: flex; align-items: baseline; justify-content: space-between; padding: 8px 16px 6px; position: sticky; top: 0; z-index: 1; background: var(--side); }
+#notesHead.stuck { box-shadow: 0 6px 8px -6px rgba(0,0,0,.18); }
+#noteCount { font-weight: 600; color: var(--text); margin-left: 4px; }
 #notesHead label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 #notesHead span { font-size: 12px; color: var(--muted); }
-#notes { flex: 1; min-height: 60px; overflow-y: auto; padding: 2px 16px 10px; display: flex; flex-direction: column; gap: 8px; }
+#notes { padding: 2px 16px 12px; display: flex; flex-direction: column; gap: 8px; scroll-margin-top: 40px; }
+.note { scroll-margin: 44px 0 10px; }
 .note {
   display: flex; align-items: flex-start; gap: 10px; background: var(--card); border: 1px solid transparent; border-radius: var(--radius);
   padding: 8px 8px 8px 10px; box-shadow: var(--shadow); transition: border-color .12s;
@@ -140,6 +148,18 @@ select:focus, input[type=text]:focus { border-color: var(--accent); box-shadow: 
 .grid2 .btn span small { font-size: 11px; color: var(--muted); }
 body.nolabels .grid2 .btn span small { display: none; }
 
+/* niskie okno: przyciski wysyłania mniejsze, więcej miejsca na uwagi */
+@media (max-height: 860px) {
+  #out { padding: 8px 16px 10px; gap: 6px; }
+  #out > .field > label { display: none; }
+  .seg button { padding: 5px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .seg button b, .seg button small { display: inline; } .seg button small { margin-left: 5px; font-size: 11px; }
+  .btn.main { height: 40px; }
+  .grid2 { grid-template-columns: repeat(4, minmax(0,1fr)); gap: 4px; }
+  .grid2 .btn { height: 38px; padding: 0 6px; justify-content: center; }
+  .grid2 .btn span { display: none; }
+  .grid2 .btn svg { width: 19px; height: 19px; }
+}
+
 /* ---------- okienka ---------- */
 #modal { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; place-items: center; z-index: 10; }
 #modal.show { display: grid; }
@@ -169,14 +189,16 @@ body.nolabels .grid2 .btn span small { display: none; }
 </footer>
 
 <aside id="side">
+  <div id="scroll">
   <div id="form">
     <div class="field"><label>Projekt</label>
       <div class="row"><select id="project"></select><button class="icon-btn" id="newProject" title="Nowy projekt">+</button></div></div>
     <div class="field"><label>Typ</label><div class="chips" id="kinds"></div></div>
     <div class="field"><label>O co chodzi (jedno zdanie)</label><input type="text" id="title" placeholder="np. przycisk Zapisz nie reaguje"></div>
   </div>
-  <div id="notesHead"><label>Uwagi</label><span>Esc – wróć do rysowania</span></div>
+  <div id="notesHead"><label>Uwagi <b id="noteCount"></b></label><span>Enter – opis gotowy</span></div>
   <div id="notes"></div>
+  </div>
   <div id="out">
     <div class="field" style="margin:0"><label>Obraz dla AI</label>
       <div class="seg" id="size"><button data-v="small"><b>Mniejszy</b><small></small></button><button data-v="full"><b>Pełny</b><small></small></button></div></div>
@@ -287,6 +309,7 @@ function hint() {
     const x = TOOLS.find(x => x.k === S.tool);
     t = "<b>" + x.label + ":</b> " + x.tip.replace(/\.$/, "") + " · <kbd>Enter</kbd> kopiuj do AI";
   }
+  if (document.activeElement && document.activeElement.tagName === "TEXTAREA") t = "<b>Opis:</b> <kbd>Enter</kbd> gotowe · drugi <kbd>Enter</kbd> kopiuj do AI";
   $("hint").innerHTML = t;
 }
 
@@ -578,14 +601,20 @@ function rebuildNotes() {
     const meta = el.querySelector(".meta"); meta.style.color = a.Color; meta.textContent = (st ? st + " · " : "") + KIND_LABEL[a.Kind] + (many > 1 ? " · " + many + " wskazania" : "");
     const inp = el.querySelector("textarea"); inp.value = a.Note || ""; inp.dataset.i = i; requestAnimationFrame(() => grow(inp));
     inp.oninput = () => { grow(inp); a.Note = inp.value; if (a.Kind === K.Bubble || a.Kind === K.Text) render(); changed(false, true); };
-    inp.onfocus = () => { S.sel = i; render(); hint(); syncNoteSel(); };
+    inp.onfocus = () => { S.sel = i; render(); hint(); syncNoteSel(); requestAnimationFrame(() => el.scrollIntoView({ block: "nearest" })); };
+    inp.onblur = () => hint();
     el.querySelector(".del").onclick = () => { snapshot(); const g = groupOf(a); S.items = S.items.filter(x => !g.includes(x)); S.sel = -1; render(); changed(true); };
     box.appendChild(el);
   });
+  const n = box.children.length; $("noteCount").textContent = n > 1 ? "(" + n + ")" : "";
   if (!box.children.length) box.innerHTML = '<div class="empty">Narysuj na obrazku ramkę, strzałkę, numer albo dymek – tu pojawi się pole na uwagę.</div>';
 }
 function grow(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
-function syncNoteSel() { const h = headOf(S.sel); document.querySelectorAll(".note").forEach(n => n.classList.toggle("sel", +n.dataset.i === h)); }
+function syncNoteSel() {
+  const h = headOf(S.sel);
+  document.querySelectorAll(".note").forEach(n => { const on = +n.dataset.i === h; n.classList.toggle("sel", on); if (on && S.sel >= 0) n.scrollIntoView({ block: "nearest" }); });
+}
+$("scroll").addEventListener("scroll", () => $("notesHead").classList.toggle("stuck", $("scroll").scrollTop > $("form").offsetHeight));
 function focusNote(i) { const inp = document.querySelector('.note textarea[data-i="' + i + '"]'); if (inp) inp.focus(); else stage.focus(); }
 
 // ================= zmiany, cofanie =================
@@ -610,6 +639,13 @@ function recolor(hex) {
 }
 function trim() { send({ t: "trim", ...stateMsg() }); }
 function finish(mode) { clearTimeout(stateTimer); send({ t: "finish", mode, ...stateMsg() }); }
+/** Zamknięcie bez zapisu: najpierw ostatni stan (program trzyma go w szkicu), potem zamknij. */
+function cancel() { clearTimeout(stateTimer); send({ t: "state", ...stateMsg() }); send({ t: "cancel" }); }
+/** Enter w polu opisu: opis gotowy, wracamy do rysowania; dopiero kolejny Enter kopiuje do AI. */
+function doneTyping() {
+  document.activeElement.blur(); stage.focus(); hint();
+  toast("Opis gotowy · Enter jeszcze raz – kopiuj do AI");
+}
 
 // ================= panel =================
 function fillProjects() {
@@ -677,6 +713,10 @@ document.addEventListener("keydown", e => {
   const typing = document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName);
   const k = e.key.length === 1 ? e.key.toUpperCase() : e.key;
   if (e.altKey && !e.ctrlKey) { const p = S.palette.find(p => p.key === k); if (p) { e.preventDefault(); recolor(p.hex); return; } }
+  if (e.key === "Enter" && typing && document.activeElement.tagName !== "SELECT") {
+    // pisząc opis, każdy Enter (także z Ctrl/Shift) tylko kończy pisanie – wysyła dopiero następny Enter
+    e.preventDefault(); doneTyping(); return;
+  }
   if (e.key === "Enter" && document.activeElement.tagName !== "SELECT") {
     e.preventDefault();
     finish(e.ctrlKey && e.shiftKey ? "People" : e.ctrlKey ? "ClaudeCode" : e.shiftKey ? "ImageOnly" : "Chat"); return;
@@ -689,8 +729,8 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
     e.preventDefault();
     if (typing) { document.activeElement.blur(); stage.focus(); return; }
-    if (!S.items.length) send({ t: "cancel" });
-    else modal("Zamknąć bez zapisu?", '<div style="font-size:13px;color:var(--muted)">Znaczniki i uwagi przepadną.</div>', [["Wróć", false], ["Zamknij", true, () => send({ t: "cancel" })]]);
+    if (!S.items.length) cancel();
+    else modal("Zamknąć bez zapisu?", '<div style="font-size:13px;color:var(--muted)">Uwagi zostaną w szkicu – wrócisz do nich skrótem zrzutu, potem <kbd style="background:#eef0f2;color:var(--muted)">Ctrl+Z</kbd>.</div>', [["Wróć", false], ["Zamknij", true, cancel]]);
     return;
   }
   if (typing || e.ctrlKey || e.altKey || e.metaKey) return;

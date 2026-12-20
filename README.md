@@ -61,6 +61,7 @@ ten jeden plik; ustawienia (`nuc-snip-ustawienia.json`) leżą obok niego.
 |---|---|---|
 | wszędzie | Win+Shift+Q | zrzut; gdy zajęty przez inny program: Win+Alt+S, potem Ctrl+Alt+S (aktywny skrót widać w menu ikony); własny: `Hotkey` w pliku ustawień |
 | nakładka | klik / przeciągnij / Enter / Esc | okno / obszar / **przeglądarka zrzutów** (ostatnie zdjęcie) / anuluj |
+| nakładka | **Ctrl+Z** | wróć do ostatniego opisu (po wysłaniu albo zamknięciu bez zapisu) |
 | przeglądarka | ← → | poprzednie / następne zdjęcie w folderze; Enter zapisuje `<nazwa> opis.png` + `.md` obok oryginału |
 | edytor (obraz aktywny) | V R A N B T M | przesuń, ramka, strzałka, numer, dymek, tekst, rozmycie |
 | edytor | V albo prawy przycisk + przeciągnij | przesuń znacznik albo zmień kształt: ramka i rozmycie za rogi i krawędzie, strzałka za końce (długość i kąt), strzałka i dymek: zaczynasz na wskazanym punkcie, puszczasz tam, gdzie ma stać numer lub dymek |
@@ -70,7 +71,7 @@ ten jeden plik; ustawienia (`nuc-snip-ustawienia.json`) leżą obok niego.
 | edytor otwarty | skrót zrzutu ponownie | ⧉ Porównanie (włącznik, pamiętany): drugi zrzut obok albo pod spodem, zależnie od kształtu |
 | edytor | Shift podczas rysowania | kwadrat, strzałka co 45° |
 | edytor | Ctrl+Z, Ctrl+Y, Delete | cofnij (także w polu uwagi), ponów, usuń zaznaczoną |
-| edytor | **Enter** | zapisz + obraz i uwagi do schowka (czat AI: aplikacja albo przeglądarka) |
+| edytor | **Enter** | zapisz + obraz i uwagi do schowka (czat AI: aplikacja albo przeglądarka); w polu opisu Enter tylko kończy pisanie |
 | edytor | Shift+Enter | zapisz + sam obraz |
 | edytor | Ctrl+Enter | zapisz + `@ścieżka` i uwagi (agent AI w terminalu, np. Claude Code; ścieżka do zmniejszonej kopii `.snip\*.claude.png`) |
 | edytor | Ctrl+Shift+Enter | zapisz + **dla ludzi** (Teams, Outlook, mail): obraz z listą uwag pod spodem, pełna rozdzielczość |
@@ -84,7 +85,7 @@ Menu ikony: „Zrzut za 3 s” (żeby złapać otwarte menu), „Kopiuj ostatni 
 ## Poprawianie zapisanego zrzutu
 
 Każdy zapis zostawia w ukrytym podfolderze `.snip` czysty obraz i znaczniki (JSON). Otwórz zapisany PNG w programie
-(menu ikony ➜ „Popraw ostatni zrzut”, przeglądarka ← →, albo prawy klik ➜ „Opisz w …”) – znaczniki wracają:
+(skrót zrzutu ➜ Ctrl+Z, menu ikony ➜ „Wróć do ostatniego opisu” / „Ostatnie opisy”, przeglądarka ← →, albo prawy klik ➜ „Opisz w …”) – znaczniki wracają:
 zaznacz znacznik (klik w pole uwagi albo V + klik) i Alt+G / Alt+R … zmienia kolor i status; Enter nadpisuje PNG i `.md`.
 
 ## Czego dotyczy zrzut

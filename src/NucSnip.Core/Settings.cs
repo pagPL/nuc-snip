@@ -51,6 +51,8 @@ namespace NucSnip.Core
         [DataMember] public string ActiveProject = "";        // puste = bez projektu (jak Windows)
         [DataMember] public List<Project> Projects = new List<Project>();
         [DataMember] public string LastColor = Palette.Red;
+        /// <summary>Ostatnio zapisane zrzuty (najnowszy pierwszy) – „Wróć do ostatniego opisu”.</summary>
+        [DataMember] public List<string> RecentSnips = new List<string>();
 
         public static Settings Load(string path)
         {
@@ -58,6 +60,7 @@ namespace NucSnip.Core
             try { s = Json.Load<Settings>(path); } catch { /* uszkodzony plik = domyślne */ }
             s = s ?? new Settings();
             if (s.Projects == null) s.Projects = new List<Project>();
+            if (s.RecentSnips == null) s.RecentSnips = new List<string>();
             if (s.MaxLongEdge <= 0) s.MaxLongEdge = AgentSize.DefaultMaxLongEdge;
             if (s.MaxPixels <= 0) s.MaxPixels = AgentSize.DefaultMaxPixels;
             // dawne domyślne skróty z wcześniejszych wersji ➜ obecny domyślny

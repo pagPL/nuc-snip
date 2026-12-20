@@ -5,6 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
 
 ## [Nieopublikowane]
 
+### Dodane
+- „Wróć do ostatniego opisu”: skrót zrzutu, potem **Ctrl+Z** (albo menu ikony) otwiera ostatni opis ze wszystkimi
+  znacznikami i uwagami – także po wysłaniu (Enter za wcześnie, zły skrót). Menu „Ostatnie opisy” – 10 ostatnich.
+- Szkic: zamknięcie bez zapisu (Esc, krzyżyk) zostawia znaczniki i uwagi do przywrócenia.
+- Jeden numer – wiele wskazań: strzałka puszczona na numerze innej strzałki dostaje ten sam numer.
+
+### Zmienione
+- Bezpieczny Enter: pisząc opis, Enter (także z Ctrl/Shift) tylko kończy pisanie; kopiuje dopiero drugi Enter.
+- Lista uwag: formularz i uwagi przewijają się razem, nagłówek „Uwagi (n)” zostaje na górze, zaznaczona uwaga
+  zawsze widoczna; w niskim oknie przyciski wysyłania w jednym rzędzie.
+
 ## [0.2.0] – 2026-12-18
 
 ### Dodane

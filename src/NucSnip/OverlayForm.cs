@@ -23,6 +23,8 @@ namespace NucSnip
         public Native.WindowInfo Window { get; private set; }
         /// <summary>Enter bez zaznaczania = otwórz przeglądarkę zrzutów (ostatnie zdjęcie).</summary>
         public bool BrowseRequested { get; private set; }
+        /// <summary>Ctrl+Z bez zaznaczania = wróć do ostatniego opisu (po pomyłkowym Enterze, złym skrócie, Esc).</summary>
+        public bool RestoreRequested { get; private set; }
 
         public OverlayForm(Bitmap screen, Rectangle virtualScreen, List<Native.WindowInfo> windows)
         {
@@ -121,6 +123,7 @@ namespace NucSnip
         {
             if (keyData == Keys.Escape) { DialogResult = DialogResult.Cancel; return true; }
             if (keyData == Keys.Enter) { BrowseRequested = true; DialogResult = DialogResult.Cancel; return true; }
+            if (keyData == (Keys.Control | Keys.Z)) { RestoreRequested = true; DialogResult = DialogResult.Cancel; return true; }
             return base.ProcessCmdKey(ref msg, keyData);
         }
 
@@ -143,8 +146,8 @@ namespace NucSnip
 
             // podpowiedź i rozmiar
             string info = _dragging ? hi.Width + " × " + hi.Height
-                        : (_hover != null ? Short(_hover.App, _hover.Title) + " – klik: okno · przeciągnij: obszar · Enter: przeglądaj zrzuty · Esc"
-                                          : "Przeciągnij, żeby zaznaczyć obszar; Enter – przeglądaj zrzuty; Esc anuluje");
+                        : (_hover != null ? Short(_hover.App, _hover.Title) + " – klik: okno · przeciągnij: obszar · Enter: przeglądaj · Ctrl+Z: wróć do opisu · Esc"
+                                          : "Przeciągnij, żeby zaznaczyć obszar; Enter – przeglądaj zrzuty; Ctrl+Z – wróć do ostatniego opisu; Esc anuluje");
             using (var f = new Font("Segoe UI", 14f * (float)Native.ScaleAt(Cursor.Position), FontStyle.Regular, GraphicsUnit.Pixel))
             {
                 var size = g.MeasureString(info, f);

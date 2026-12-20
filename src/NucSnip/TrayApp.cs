@@ -83,7 +83,19 @@ namespace NucSnip
             m.Items.Add("Przeglądaj zrzuty (ostatnie zdjęcie, ← →)", null, (s, e) => OpenLatest());
             m.Items.Add("Zrzut za 3 s (żeby otworzyć menu / dymek)", null, (s, e) => Delayed(3));
             if (_last != null) m.Items.Add("Kopiuj ostatni zrzut ponownie", null, (s, e) => CopyLast());
-            if (_lastPng != null) m.Items.Add("Popraw ostatni zrzut (kolory, uwagi)", null, (s, e) => OpenFile(_lastPng));
+            var recent = Recent.Alive(_settings.RecentSnips);
+            if (recent.Count > 0 || DraftStore.Has)
+            {
+                m.Items.Add("Wróć do ostatniego opisu  (" + HotkeyLabel + ", potem Ctrl+Z)", null, (s, e) => RestoreLast());
+                var list = new ToolStripMenuItem("Ostatnie opisy");
+                if (DraftStore.Has) list.DropDownItems.Add("Niezapisany szkic  (" + DraftStore.Time.Value.ToString("HH:mm") + ")", null, (s, e) => RestoreDraft());
+                foreach (var p in recent)
+                {
+                    var path = p;
+                    list.DropDownItems.Add(File.GetLastWriteTime(path).ToString("dd.MM HH:mm") + "  " + Short(Path.GetFileNameWithoutExtension(path)), null, (s, e) => OpenFile(path));
+                }
+                m.Items.Add(list);
+            }
             m.Items.Add(new ToolStripSeparator());
 
             var proj = new ToolStripMenuItem("Projekt: " + (active?.Name ?? "brak – folder zrzutów"));
@@ -143,6 +155,61 @@ namespace NucSnip
         // ---------- zrzut z opóźnieniem i ponowne kopiowanie ----------
 
         Snip _last; string _lastPng; OutputMode _lastMode; double _lastDpi;
+
+        // ---------- wróć do ostatniego opisu ----------
+
+        static readonly Draft DraftStore = new Draft(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Brand.Id, "szkic"));
+
+        /// <summary>Zapisany zrzut trafia na listę „Ostatnie opisy”; szkic przestaje być potrzebny.</summary>
+        void Remember(string png)
+        {
+            Recent.Push(_settings.RecentSnips, png);
+            DraftStore.Clear();
+        }
+
+        /// <summary>Zamknięty bez zapisu (Esc, krzyżyk) – znaczniki i uwagi zostają w szkicu.</summary>
+        void KeepDraft(ISnipEditor ed, Grab grab, DateTime taken)
+        {
+            try
+            {
+                var snip = ed.BuildSnip();
+                if (!Recent.WorthKeeping(snip)) return;
+                snip.Taken = taken;
+                snip.AppName = grab.Window?.App ?? ""; snip.WindowTitle = grab.Window?.Title ?? "";
+                snip.Document = grab.Doc.Document; snip.Location = grab.Doc.Location;
+                DraftStore.Save(snip, p => ed.Image.Save(p, System.Drawing.Imaging.ImageFormat.Png));
+                Tip("Zamknięto bez zapisu. Uwagi są w szkicu: " + HotkeyLabel + ", potem Ctrl+Z.", ToolTipIcon.Info);
+            }
+            catch (Exception ex) { Debug.WriteLine(ex); }
+        }
+
+        /// <summary>Najnowszy opis: szkic albo ostatni zapisany zrzut – ze wszystkimi znacznikami i uwagami.</summary>
+        void RestoreLast()
+        {
+            var recent = Recent.Alive(_settings.RecentSnips);
+            DateTime? saved = recent.Count > 0 ? File.GetLastWriteTime(recent[0]) : (DateTime?)null;
+            if (Recent.DraftIsNewer(DraftStore.Time, saved)) RestoreDraft();
+            else if (recent.Count > 0) OpenFile(recent[0]);
+            else Tip("Nie ma jeszcze opisu do przywrócenia.", ToolTipIcon.Info);
+        }
+
+        void RestoreDraft()
+        {
+            if (_busy) { _editor?.Window.Activate(); return; }
+            var snip = DraftStore.Load();
+            if (snip == null) { Tip("Szkic jest pusty.", ToolTipIcon.Info); return; }
+            _busy = true;
+            try
+            {
+                var img = LoadImage(DraftStore.ImagePath).Item1;
+                double dpi = snip.Width > 0 && snip.AgentWidth > 0 ? Math.Max(1.0, snip.Width / (double)snip.AgentWidth) : 1.0;
+                var win = new Native.WindowInfo { App = snip.AppName, Title = snip.WindowTitle };
+                using (var grab = new Grab { Crop = img, Dpi = dpi, Window = win, Doc = new Office.Info { Document = snip.Document, Location = snip.Location } })
+                    Edit(grab, snip.Taken, snip);
+            }
+            catch (Exception ex) { Tip("Błąd: " + ex.Message, ToolTipIcon.Error); }
+            finally { _busy = false; _editor = null; }
+        }
 
         void Delayed(int seconds)
         {
@@ -233,7 +300,7 @@ namespace NucSnip
 
         sealed class Grab : IDisposable
         {
-            public Bitmap Crop; public double Dpi; public Native.WindowInfo Window; public bool Browse;
+            public Bitmap Crop; public double Dpi; public Native.WindowInfo Window; public bool Browse, Restore;
             public Office.Info Doc = new Office.Info();
             public void Dispose() => Crop?.Dispose();
         }
@@ -249,7 +316,7 @@ namespace NucSnip
                 Rectangle sel; Native.WindowInfo win;
                 using (var ov = new OverlayForm(screen, vs, windows))
                 {
-                    if (ov.ShowDialog() != DialogResult.OK) return ov.BrowseRequested ? new Grab { Browse = true } : null;
+                    if (ov.ShowDialog() != DialogResult.OK) return ov.BrowseRequested ? new Grab { Browse = true } : ov.RestoreRequested ? new Grab { Restore = true } : null;
                     sel = ov.Selection; win = ov.Window;
                 }
                 double dpi = Native.ScaleAt(new Point(sel.X + sel.Width / 2 + vs.X, sel.Y + sel.Height / 2 + vs.Y));
@@ -279,6 +346,7 @@ namespace NucSnip
                 var taken = DateTime.Now;
                 Grab grab0 = GrabRegion(IntPtr.Zero);
                 if (grab0 != null && grab0.Browse) { _busy = false; OpenLatest(); return; }
+                if (grab0 != null && grab0.Restore) { _busy = false; RestoreLast(); return; }
                 using (var grab = grab0)
                     if (grab != null) Edit(grab, taken);
             }
@@ -301,7 +369,7 @@ namespace NucSnip
                 Application.DoEvents();
                 System.Threading.Thread.Sleep(200);
                 using (var grab = GrabRegion(ed.Window.Handle))
-                    if (grab != null && !grab.Browse) ed.Append(grab.Crop, Source(grab.Window));
+                    if (grab != null && !grab.Browse && !grab.Restore) ed.Append(grab.Crop, Source(grab.Window));
             }
             catch (Exception ex) { Tip("Błąd: " + ex.Message, ToolTipIcon.Error); }
             finally
@@ -311,15 +379,17 @@ namespace NucSnip
             }
         }
 
-        void Edit(Grab grab, DateTime taken)
+        /// <param name="draft">przywracany szkic: znaczniki i uwagi wracają do edytora</param>
+        void Edit(Grab grab, DateTime taken, Snip draft = null)
         {
             var win = grab.Window;
             using (var ed = Editors.Create(_settings.ClassicEditor, grab.Crop, grab.Dpi, Source(win), _settings, SaveSettings))
             {
+                if (draft != null) ed.ApplyExisting(draft);
                 _editor = ed;
                 var result = ed.ShowDialog();
                 _editor = null;
-                if (result != DialogResult.OK) return;
+                if (result != DialogResult.OK) { KeepDraft(ed, grab, taken); return; }
                 var snip = ed.BuildSnip();
                 snip.Taken = taken;
                 snip.AppName = win?.App ?? "";
@@ -327,6 +397,7 @@ namespace NucSnip
                 snip.Document = grab.Doc.Document; snip.Location = grab.Doc.Location;
                 var r = Output.Save(ed.Image, snip, grab.Dpi, ed.Mode, _settings, Notebook);
                 _last = snip; _lastPng = r.PngPath; _lastMode = ed.Mode == OutputMode.SaveOnly ? OutputMode.Chat : ed.Mode; _lastDpi = grab.Dpi;
+                Remember(r.PngPath);
                 SaveSettings();
                 Tip(r.Message, ToolTipIcon.Info);
             }
@@ -416,6 +487,7 @@ namespace NucSnip
                             r = Output.Save(ed.Image, snip, ed.Dpi, ed.Mode, _settings, Notebook, file);
                         }
                         _last = snip; _lastPng = r.PngPath; _lastMode = ed.Mode == OutputMode.SaveOnly ? OutputMode.Chat : ed.Mode;
+                        Remember(r.PngPath);
                         SaveSettings();
                         Tip(r.Message, ToolTipIcon.Info);
                     }

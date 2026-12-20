@@ -558,3 +558,56 @@ public class GroupTests
         Assert.Equal(0, old[0].Group);
     }
 }
+
+public class RecentTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "nucsnip-recent-" + Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
+    [Fact]
+    public void Push_najnowszy_pierwszy_bez_powtorzen_i_limit()
+    {
+        var l = new List<string>();
+        for (int i = 0; i < 12; i++) Recent.Push(l, "C:\\z\\" + i + ".png");
+        Recent.Push(l, "c:\\Z\\5.PNG");
+        Assert.Equal(Recent.Max, l.Count);
+        Assert.Equal("c:\\Z\\5.PNG", l[0]);
+        Assert.Equal("C:\\z\\11.png", l[1]);
+        Assert.Single(l, p => p.EndsWith("5.png", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Alive_pomija_usuniete()
+    {
+        var l = new List<string> { "a", "b", "", "c" };
+        Assert.Equal(new[] { "a", "c" }, Recent.Alive(l, p => p != "b"));
+    }
+
+    [Fact]
+    public void Szkic_tylko_gdy_cos_jest_i_wybor_nowszego()
+    {
+        Assert.False(Recent.WorthKeeping(new Snip()));
+        Assert.True(Recent.WorthKeeping(new Snip { Title = "przycisk" }));
+        Assert.True(Recent.WorthKeeping(new Snip { Annotations = { new Annotation() } }));
+        var t = new DateTime(2026, 12, 20, 16, 0, 0);
+        Assert.True(Recent.DraftIsNewer(t, t.AddMinutes(-1)));
+        Assert.False(Recent.DraftIsNewer(t, t.AddMinutes(1)));
+        Assert.True(Recent.DraftIsNewer(t, null));
+        Assert.False(Recent.DraftIsNewer(null, t));
+    }
+
+    [Fact]
+    public void Szkic_zapis_odczyt_czyszczenie()
+    {
+        var d = new Draft(_dir);
+        Assert.False(d.Has);
+        d.Save(new Snip { Title = "zły Enter", Annotations = { new Annotation { Note = "pełne zdanie" } } }, p => File.WriteAllText(p, "obraz"));
+        Assert.True(d.Has);
+        var s = d.Load();
+        Assert.Equal("zły Enter", s.Title);
+        Assert.Equal("pełne zdanie", s.Annotations[0].Note);
+        Assert.NotNull(d.Time);
+        d.Clear();
+        Assert.False(d.Has);
+    }
+}

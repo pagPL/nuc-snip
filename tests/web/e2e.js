@@ -19,6 +19,7 @@ const { chromium } = require('playwright'); const fs = require('fs');
   await p.waitForTimeout(300);
   const box = await p.locator('#cv').boundingBox();
   const at = (x, y) => [box.x + x * box.width / 1568, box.y + y * box.height / 352];
+  const focusLastNote = () => p.locator('.note textarea').last().focus();
   const dragTo = async (a, c) => { await p.mouse.move(...at(...a)); await p.mouse.down(); await p.mouse.move(...at(...c), { steps: 5 }); await p.mouse.up(); };
   await p.locator('#stage').focus();
   await dragTo([100, 50], [300, 150]);                 // ramka
@@ -102,6 +103,40 @@ const { chromium } = require('playwright'); const fs = require('fs');
   const fin2 = await p.evaluate(() => __sent.filter(m => m.t === 'finish').pop());
   ok(fin2.annotations.length === 3 && fin2.annotations[2].Group === fin2.annotations[0].Group && fin2.annotations[1].Group === 0, 'Group wysyłany do programu');
   await p.screenshot({ path: '' + __dirname + '/wynik-grupa.png' });
+  // bezpieczny Enter: w polu opisu Enter (także Ctrl/Shift+Enter) tylko kończy pisanie, wysyła dopiero następny
+  const finCount = () => p.evaluate(() => __sent.filter(m => m.t === 'finish').length);
+  let before = await finCount();
+  await p.evaluate(() => { S.items = []; S.undo = []; S.sel = -1; render(); rebuildNotes(); });
+  await p.locator('#stage').focus(); await p.keyboard.press('r'); await dragTo([100, 50], [300, 150]);
+  await p.keyboard.type('Przycisk Zapisz');
+  for (const k of ['Enter', 'Control+Enter', 'Shift+Enter', 'Control+Shift+Enter']) {
+    await focusLastNote(); await p.keyboard.press(k);
+    ok((await finCount()) === before && (await p.evaluate(() => document.activeElement.id)) === 'stage', k + ' w opisie – nie wysyła, wraca do rysowania');
+  }
+  await p.locator('#title').focus(); await p.keyboard.type('zły'); await p.keyboard.press('Enter');
+  ok((await finCount()) === before, 'Enter w „o co chodzi” – nie wysyła');
+  ok((await p.evaluate(() => S.items[0].Note)) === 'Przycisk Zapisz', 'opis bez nowej linii');
+  await p.keyboard.press('Enter');
+  ok((await finCount()) === before + 1, 'drugi Enter wysyła');
+  // Esc ➜ Zamknij: najpierw świeży stan (szkic w programie), potem cancel
+  await focusLastNote(); await p.keyboard.type(' teraz');
+  await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
+  await p.locator('#mActs .btn.main').click();
+  const tail = await p.evaluate(() => __sent.slice(-2));
+  ok(tail[0].t === 'state' && tail[0].annotations[0].Note === 'Przycisk Zapisz teraz' && tail[1].t === 'cancel', 'Esc: stan przed zamknięciem');
+  // przewijanie: 12 uwag w niskim oknie – zaznaczona uwaga zawsze widoczna
+  await p.setViewportSize({ width: 1366, height: 720 });
+  await p.evaluate(() => { S.items = []; for (let i = 0; i < 12; i++) S.items.push({ Kind: 0, A: { X: 20 + i * 120, Y: 40 }, B: { X: 120 + i * 120, Y: 140 }, Color: '#E5262B', Note: 'Uwaga ' + (i + 1) + ' – dłuższy opis, który zawija się na dwie linijki', Number: 0 }); S.sel = -1; render(); rebuildNotes(); });
+  await p.waitForTimeout(100);
+  const visible = i => p.evaluate(i => { const sc = document.getElementById('scroll').getBoundingClientRect(), hd = document.getElementById('notesHead').getBoundingClientRect(), n = document.querySelectorAll('.note')[i].getBoundingClientRect(); return n.top >= hd.bottom - 1 && n.bottom <= sc.bottom + 1; }, i);
+  await p.locator('.note textarea').nth(11).focus(); await p.waitForTimeout(150);
+  ok(await visible(11), 'uwaga 12 widoczna po wejściu w nią');
+  ok((await p.evaluate(() => document.querySelectorAll('.note')[11].querySelector('textarea').clientHeight)) > 30, 'tekst uwagi ma pełną wysokość');
+  await p.evaluate(() => { S.sel = 0; syncNoteSel(); }); await p.waitForTimeout(150);
+  ok(await visible(0), 'zaznaczenie na obrazku przewija do uwagi 1');
+  ok((await p.evaluate(() => document.getElementById('noteCount').textContent)) === '(12)', 'licznik uwag');
+  ok((await p.evaluate(() => getComputedStyle(document.querySelector('.grid2')).gridTemplateColumns.split(' ').length)) === 4, 'niskie okno: przyciski w jednym rzędzie');
+  await p.screenshot({ path: '' + __dirname + '/wynik-przewijanie.png' });
   ok(errs.length === 0, 'brak błędów JS ' + errs.join(' | '));
   await p.screenshot({ path: '' + __dirname + '/wynik.png' });
   await b.close();
