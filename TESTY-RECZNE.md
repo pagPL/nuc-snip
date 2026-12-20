@@ -8,7 +8,10 @@ Zaznaczaj [x]. Najpierw `zbuduj.bat` (testy automatyczne rdzenia muszą przejś�
 - [ ] Obok exe powstał `nuc-snip-ustawienia.json`.
 
 ## Zrzut
-- [ ] Win+Shift+Q ➜ ekran przyciemniony, okno pod kursorem podświetlone, lupa przy kursorze.
+- [ ] Win+Shift+S ➜ nuc-snip (nie Wycinek Windows): ekran przyciemniony, okno pod kursorem podświetlone, lupa przy kursorze.
+- [ ] Po Win+Shift+S nie otwiera się menu Start; Win+S (wyszukiwanie) i duże S w tekście działają normalnie.
+- [ ] Win+Shift+Q robi to samo (zapas). `"KeepWinShiftS": true` + restart ➜ Win+Shift+S znów otwiera Wycinek.
+- [ ] Start programu bez dymka „działa”.
 - [ ] Klik w okno ➜ edytor z dokładnie tym oknem (bez cienia/pustych pasów).
 - [ ] Przeciągnięcie ➜ edytor z zaznaczonym obszarem. Esc w nakładce anuluje.
 - [ ] Ekran 100% i (jeśli jest) monitor 125/150% – obraz ostry, kadr się zgadza na obu.

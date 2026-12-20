@@ -611,3 +611,35 @@ public class RecentTests : IDisposable
         Assert.False(d.Has);
     }
 }
+
+public class SystemHotkeyTests
+{
+    [Fact]
+    public void Matches_OnlyExactWinShiftS()
+    {
+        Assert.True(SystemHotkey.Matches(0x53, true, true, false, false));
+        Assert.False(SystemHotkey.Matches(0x53, true, false, false, false));   // Win+S = wyszukiwanie
+        Assert.False(SystemHotkey.Matches(0x53, false, true, false, false));   // Shift+S = duże S
+        Assert.False(SystemHotkey.Matches(0x53, true, true, true, false));
+        Assert.False(SystemHotkey.Matches(0x53, true, true, false, true));
+        Assert.False(SystemHotkey.Matches(0x51, true, true, false, false));
+    }
+
+    [Fact]
+    public void Describe_HookFirst_FallbackAlongside()
+    {
+        Assert.Equal("Win+Shift+S, Win+Shift+Q", SystemHotkey.Describe(true, "Win+Shift+Q"));
+        Assert.Equal("Win+Shift+Q", SystemHotkey.Describe(false, "Win+Shift+Q"));
+        Assert.Equal("Win+Shift+S", SystemHotkey.Describe(true, ""));
+        Assert.Equal("Win+Shift+S", SystemHotkey.Describe(true, "win+shift+s"));
+        Assert.Equal("klik w ikonę", SystemHotkey.Describe(false, null));
+    }
+
+    [Fact]
+    public void Settings_TakeOverByDefault_AlsoForOldFiles()
+    {
+        Assert.False(new Settings().KeepWinShiftS);
+        Assert.False(Json.Read<Settings>("{\"Hotkey\":\"Win+Shift+Q\"}").KeepWinShiftS);
+        Assert.True(Json.Read<Settings>(Json.Write(new Settings { KeepWinShiftS = true })).KeepWinShiftS);
+    }
+}

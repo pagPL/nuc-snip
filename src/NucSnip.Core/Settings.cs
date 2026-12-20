@@ -34,6 +34,9 @@ namespace NucSnip.Core
             foreach (var h in FallbackHotkeys) if (seen.Add(h)) yield return h;
         }
 
+        /// <summary>true = Win+Shift+S zostaje dla Wycinka Windows (domyślnie nuc-snip go przejmuje).</summary>
+        [DataMember] public bool KeepWinShiftS;
+
         [DataMember] public string ScreenshotsFolder = "";   // puste = folder zrzutów Windows
         [DataMember] public int MaxLongEdge = AgentSize.DefaultMaxLongEdge;
         [DataMember] public int MaxPixels = AgentSize.DefaultMaxPixels;

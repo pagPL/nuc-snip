@@ -10,7 +10,7 @@ Windows 10/11, jeden plik `.exe`, bez instalacji. Licencja GPL-3.0.
 Kiedy pokazujesz modelowi AI, co poprawić w aplikacji, zwykły zrzut ekranu to za mało: model zgaduje, o który
 przycisk chodzi, a duży obraz zjada tokeny. nuc-snip robi z tego jeden ruch:
 
-1. **Win+Shift+Q** – ekran zamarza, klikasz okno albo przeciągasz obszar.
+1. **Win+Shift+S** (albo Win+Shift+Q) – ekran zamarza, klikasz okno albo przeciągasz obszar.
 2. Zaznaczasz miejsca: **ramka, strzałka, numer, dymek, tekst, rozmycie** (hasła, dane osobowe).
    Każdy znacznik dostaje numer i pole na uwagę.
 3. **Enter** – do schowka trafia **obraz + krótki tekst uwag**. Wklejasz Ctrl+V w czacie AI.
@@ -38,7 +38,7 @@ Na obrazku są tylko numery (nic nie zasłania treści), a pełne zdania są w t
 1. Pobierz `nuc-snip.exe` z [Releases](../../releases) i zapisz w dowolnym folderze (np. `Dokumenty\nuc-snip`).
 2. Uruchom. Przy pierwszym uruchomieniu Windows może pokazać **„System Windows ochronił ten komputer”** (SmartScreen),
    bo plik nie ma płatnego podpisu – kliknij **Więcej informacji ➜ Uruchom mimo to**.
-3. Ikona pojawi się przy zegarze. Zrzut: **Win+Shift+Q** albo klik w ikonę. Autostart: włącznik w edytorze
+3. Ikona pojawi się przy zegarze. Zrzut: **Win+Shift+S** (albo Win+Shift+Q) lub klik w ikonę. Autostart: włącznik w edytorze
    albo menu ikony ➜ „Uruchamiaj razem z Windows”.
 
 Wymagania: Windows 10/11 (.NET Framework 4.8 i WebView2 są już w systemie). Na innym komputerze wystarczy skopiować
@@ -59,7 +59,7 @@ ten jeden plik; ustawienia (`nuc-snip-ustawienia.json`) leżą obok niego.
 
 | Gdzie | Klawisz | Co |
 |---|---|---|
-| wszędzie | Win+Shift+Q | zrzut; gdy zajęty przez inny program: Win+Alt+S, potem Ctrl+Alt+S (aktywny skrót widać w menu ikony); własny: `Hotkey` w pliku ustawień |
+| wszędzie | Win+Shift+S, Win+Shift+Q | zrzut. Win+Shift+S jest przejęty od Wycinka Windows (oddać: `"KeepWinShiftS": true` w ustawieniach); Win+Shift+Q działa zawsze obok, gdy zajęty przez inny program: Win+Alt+S, potem Ctrl+Alt+S (aktywny skrót widać w menu ikony); własny: `Hotkey` w pliku ustawień |
 | nakładka | klik / przeciągnij / Enter / Esc | okno / obszar / **przeglądarka zrzutów** (ostatnie zdjęcie) / anuluj |
 | nakładka | **Ctrl+Z** | wróć do ostatniego opisu (po wysłaniu albo zamknięciu bez zapisu) |
 | przeglądarka | ← → | poprzednie / następne zdjęcie w folderze; Enter zapisuje `<nazwa> opis.png` + `.md` obok oryginału |
@@ -98,7 +98,7 @@ Eksplorator – folder. Np. `plik: C:\Dane\Budżet.xlsx · arkusz: Dane · zazna
 
 1. Telefon wysyła zrzuty do wspólnego folderu na PC (np. OneDrive w telefonie ➜ kopia zapasowa folderu Zrzuty ekranu).
 2. Menu ikony ➜ „Folder przeglądania…” ➜ wskaż ten folder (raz).
-3. Win+Shift+Q ➜ Enter (albo menu ➜ „Przeglądaj zrzuty”) ➜ ostatni zrzut; ← → przewija, opisujesz, Enter.
+3. Win+Shift+S ➜ Enter (albo menu ➜ „Przeglądaj zrzuty”) ➜ ostatni zrzut; ← → przewija, opisujesz, Enter.
 4. Menu ➜ „Zdjęcia: Opisz w nuc-snip w Eksploratorze” dodaje pozycję do menu prawego przycisku. Żeby Enter/dwuklik na zdjęciu
    otwierał nuc-snip: prawy klik ➜ Otwórz za pomocą ➜ Wybierz inną aplikację ➜ nuc-snip ➜ Zawsze.
 
