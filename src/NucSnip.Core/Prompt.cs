@@ -60,17 +60,45 @@ namespace NucSnip.Core
         /// <summary>Linie uwag: „1. (ramka, lewa góra) treść”.</summary>
         public static IEnumerable<string> NoteLines(Snip s)
         {
-            Numbering.Renumber(s.Annotations);
-            foreach (var a in s.Annotations.Where(x => x.Number > 0))
+            foreach (var grp in Numbering.ByNumber(s.Annotations))
             {
-                string where = Position.Describe(a.Anchor, s.Width, s.Height);
+                var a = grp[0];
                 string note = (a.Note ?? "").Trim();
                 string st = s.ColorStatus ? Palette.Status(a.Color) : null;
                 if (st != null) note = ("[" + st + "] " + note).Trim();
-                yield return (a.Number + ". (" + Annotation.KindLabel(a.Kind) + ", " + where + ") " + note).TrimEnd();
+                yield return (a.Number + ". (" + Where(grp, s) + ") " + note).TrimEnd();
             }
             foreach (var a in s.Annotations.Where(x => x.Kind == AnnotationKind.Text && !string.IsNullOrWhiteSpace(x.Note)))
                 yield return "• (tekst na obrazku) " + a.Note.Trim();
+        }
+
+        /// <summary>„ramka, lewa góra” albo dla jednego numeru z kilkoma wskazaniami „2 strzałki: lewa góra; prawy dół”.</summary>
+        static string Where(List<Annotation> grp, Snip s)
+        {
+            string Pos(Annotation a) => Position.Describe(a.Anchor, s.Width, s.Height);
+            if (grp.Count == 1) return Annotation.KindLabel(grp[0].Kind) + ", " + Pos(grp[0]);
+            // znacznik w grupie to tylko miejsce numeru – liczą się groty strzałek
+            var pts = grp.Where(x => x.Kind != AnnotationKind.Step).ToList();
+            if (pts.Count == 0) pts = grp;
+            if (pts.All(x => x.Kind == pts[0].Kind))
+            {
+                string label = pts.Count == 1 ? Annotation.KindLabel(pts[0].Kind) : Plural(pts[0].Kind, pts.Count);
+                return label + (pts.Count == 1 ? ", " : ": ") + string.Join("; ", pts.Select(Pos));
+            }
+            return string.Join("; ", pts.Select(x => Annotation.KindLabel(x.Kind) + ", " + Pos(x)));
+        }
+
+        static string Plural(AnnotationKind k, int n)
+        {
+            bool few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
+            string w;
+            switch (k)
+            {
+                case AnnotationKind.Arrow: w = few ? "strzałki" : "strzałek"; break;
+                case AnnotationKind.Step: w = few ? "znaczniki" : "znaczników"; break;
+                default: w = "× " + Annotation.KindLabel(k); break;
+            }
+            return n + " " + w;
         }
 
         /// <summary>Tekst do wklejenia razem z obrazem (Claude Desktop / claude.ai).</summary>

@@ -230,7 +230,7 @@ const svg = n => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const TOOLS = [
   { id: "move", label: "Przesuń", key: "V", tip: "Złap znacznik i przeciągnij; za rogi i końce zmieniasz kształt. Prawy przycisk przesuwa zawsze." },
   { id: "box", k: K.Box, label: "Ramka", key: "R", tip: "Przeciągnij wokół miejsca. Shift = kwadrat." },
-  { id: "arrow", k: K.Arrow, label: "Strzałka", key: "A", tip: "Zacznij na wskazanym punkcie, puść tam, gdzie ma stać numer." },
+  { id: "arrow", k: K.Arrow, label: "Strzałka", key: "A", tip: "Zacznij na wskazanym punkcie, puść tam, gdzie ma stać numer. Puść na numerze innej strzałki – jeden numer, wiele wskazań." },
   { id: "step", k: K.Step, label: "Numer", key: "N", tip: "Kliknij – kolejny numer." },
   { id: "bubble", k: K.Bubble, label: "Dymek", key: "B", tip: "Zacznij na wskazanym punkcie, puść tam, gdzie ma stać dymek." },
   { id: "text", k: K.Text, label: "Tekst", key: "T", tip: "Kliknij i wpisz krótki napis." },
@@ -292,7 +292,31 @@ function hint() {
 
 // ================= rysowanie =================
 const F = (u, px, bold) => (bold ? "700 " : "400 ") + (px * u) + 'px "Segoe UI", sans-serif';
-function numberItems() { let n = 0; for (const a of S.items) a.Number = [K.Box, K.Arrow, K.Step, K.Bubble].includes(a.Kind) ? ++n : 0; }
+const NUMBERED = [K.Box, K.Arrow, K.Step, K.Bubble];
+/** Numery 1..n w kolejności rysowania; znaczniki z tą samą grupą (Group > 0) dzielą jeden numer i jedną uwagę. */
+function numberItems() {
+  let n = 0; const g = {};
+  for (const a of S.items) {
+    if (!NUMBERED.includes(a.Kind)) { a.Number = 0; continue; }
+    if (a.Group > 0 && g[a.Group]) { a.Number = g[a.Group]; continue; }
+    a.Number = ++n; if (a.Group > 0) g[a.Group] = n;
+  }
+}
+/** Indeks pierwszego znacznika z tym numerem (ten trzyma uwagę). */
+function headOf(i) { const a = S.items[i]; if (!a || !(a.Group > 0)) return i; return S.items.findIndex(x => x.Group === a.Group); }
+const groupOf = a => a && a.Group > 0 ? S.items.filter(x => x.Group === a.Group) : (a ? [a] : []);
+/** Numer strzałki albo znacznika pod punktem p – tam można dołączyć kolejną strzałkę. */
+function linkTarget(p) {
+  const r = 13 * S.unit;
+  for (let i = S.items.length - 1; i >= 0; i--) { const a = S.items[i]; if ((a.Kind === K.Arrow || a.Kind === K.Step) && Math.hypot(a.A.X - p.X, a.A.Y - p.Y) <= r) return i; }
+  return -1;
+}
+/** Usuwa jeden znacznik; gdy był pierwszy w grupie, uwaga przechodzi na następny z tym numerem. */
+function removeItem(i) {
+  const a = S.items[i], rest = groupOf(a).filter(x => x !== a);
+  if (rest.length && i === headOf(i) && !rest[0].Note) rest[0].Note = a.Note;
+  S.items.splice(i, 1); if (rest.length === 1) rest[0].Group = 0;
+}
 const R = a => ({ x: Math.min(a.A.X, a.B.X), y: Math.min(a.A.Y, a.B.Y), w: Math.abs(a.A.X - a.B.X), h: Math.abs(a.A.Y - a.B.Y) });
 
 function wrap(text, maxW) {
@@ -383,12 +407,15 @@ let draft = null;
 function render() {
   if (!S.img) return;
   numberItems();
-  if (draft) draft.Number = [K.Box, K.Arrow, K.Step, K.Bubble].includes(draft.Kind) ? S.items.filter(a => a.Number > 0).length + 1 : 0;  // numer od razu, już w trakcie rysowania
+  if (draft) draft.Number = draft.link >= 0 && S.items[draft.link] ? S.items[draft.link].Number   // dołączana do istniejącego numeru
+    : NUMBERED.includes(draft.Kind) ? Math.max(0, ...S.items.map(a => a.Number)) + 1 : 0;  // numer od razu, już w trakcie rysowania
   ctx.clearRect(0, 0, S.w, S.h); ctx.drawImage(S.img, 0, 0);
   const all = draft ? S.items.concat([draft]) : S.items;
   for (const a of all) if (a.Kind === K.Blur) drawBlur(R(a));
   for (const a of all) if (a.Kind === K.Blur && a === draft) { const r = R(a); ctx.setLineDash([6 * S.unit, 4 * S.unit]); ctx.lineWidth = 1.5 * S.unit; ctx.strokeStyle = "#fff"; ctx.strokeRect(r.x, r.y, r.w, r.h); ctx.setLineDash([]); }
   for (const a of all) drawItem(a);
+  for (const a of all) if (a.Group > 0 || a.link >= 0) if (a.Kind === K.Arrow || a.Kind === K.Step) badge(a.Number, a.A.X, a.A.Y, a.Color);   // wspólny numer na wierzchu
+  if (draft && draft.link >= 0) { const u = S.unit; ctx.beginPath(); ctx.arc(draft.A.X, draft.A.Y, 15 * u, 0, 7); ctx.lineWidth = 2 * u; ctx.strokeStyle = "rgba(0,120,255,.9)"; ctx.stroke(); }
   const s = S.items[S.sel];
   if (s) {
     const b = bounds(s), u = S.unit, pad = 5 * u;
@@ -478,7 +505,13 @@ cv.addEventListener("pointermove", e => {
   const p = toImg(e);
   if (drag && drag.i !== undefined) {
     if (!drag.moved) { snapshot(); drag.moved = true; }
-    applyGrip(S.items[drag.i], drag.grip, p.X - drag.last.X, p.Y - drag.last.Y); drag.last = p; render(); return;
+    const a = S.items[drag.i], dx = p.X - drag.last.X, dy = p.Y - drag.last.Y;
+    if (a.Group > 0 && (drag.grip === "A" || drag.grip === "W")) {
+      // numer grupy: przesuwamy go we wszystkich strzałkach naraz; złapana linia – całą grupę
+      const onlyNumber = drag.grip === "A" || a.Kind === K.Step;
+      for (const m of groupOf(a)) applyGrip(m, m.Kind === K.Step ? "W" : onlyNumber ? "A" : "W", dx, dy);
+    } else applyGrip(a, drag.grip, dx, dy);
+    drag.last = p; render(); return;
   }
   if (!drag && (S.move || e.buttons === 0)) {
     if (S.move) { const i = hitTest(p); cv.style.cursor = i >= 0 ? CURSOR[pickGrip(S.items[i], p)] : "default"; }
@@ -488,7 +521,11 @@ cv.addEventListener("pointermove", e => {
   const st = drag.start; let q = p;
   if (draft.Kind === K.Step || draft.Kind === K.Text) draft.A = q;
   else if (draft.Kind === K.Bubble) { if (Math.hypot(q.X - st.X, q.Y - st.Y) > 8) { if (e.shiftKey) q = constrain(st, q, true); draft.B = q; } }
-  else if (draft.Kind === K.Arrow) { if (e.shiftKey) q = constrain(st, q, true); draft.B = st; draft.A = q; }
+  else if (draft.Kind === K.Arrow) {
+    if (e.shiftKey) q = constrain(st, q, true); draft.B = st; draft.A = q;
+    const t = linkTarget(q); draft.link = t;                       // puść na numerze innej strzałki = ten sam numer
+    if (t >= 0) { draft.A = { X: S.items[t].A.X, Y: S.items[t].A.Y }; draft.Color = S.items[t].Color; } else draft.Color = S.color;
+  }
   else { if (e.shiftKey) q = constrain(st, q, false); draft.B = q; }
   render();
 });
@@ -498,8 +535,15 @@ cv.addEventListener("pointerup", e => {
   const d = draft; draft = null; const r = R(d);
   const point = d.Kind === K.Step || d.Kind === K.Text || d.Kind === K.Bubble;
   if (!point && r.w < 4 && r.h < 4) { render(); return; }
-  snapshot(); normalize(d); S.items.push(d); S.sel = S.items.length - 1;
-  render(); changed(true); focusNote(S.sel);
+  snapshot(); normalize(d);
+  const link = d.link; delete d.link;
+  if (link >= 0 && S.items[link]) {
+    const t = S.items[link];
+    if (!(t.Group > 0)) t.Group = Math.max(0, ...S.items.map(a => a.Group || 0)) + 1;
+    d.Group = t.Group; d.Color = t.Color;
+  }
+  S.items.push(d); S.sel = S.items.length - 1;
+  render(); changed(true); focusNote(headOf(S.sel));
 });
 stage.addEventListener("wheel", e => {
   if (!e.ctrlKey) return; e.preventDefault();
@@ -525,22 +569,23 @@ function statusOf(hex) { const p = S.palette.find(p => p.hex.toUpperCase() === (
 function rebuildNotes() {
   numberItems(); const box = $("notes"); box.innerHTML = "";
   S.items.forEach((a, i) => {
-    if (a.Kind === K.Blur) return;
+    if (a.Kind === K.Blur || headOf(i) !== i) return;
+    const many = groupOf(a).length;
     const st = S.settings.colorStatus && statusOf(a.Color);
     const el = document.createElement("div"); el.className = "note" + (i === S.sel ? " sel" : ""); el.dataset.i = i;
     el.innerHTML = '<div class="num"></div><div class="body"><div class="meta"></div><textarea rows="1" placeholder="Co poprawić? (pełne zdanie)"></textarea></div><button class="del" title="Usuń">×</button>';
     const num = el.querySelector(".num"); num.style.background = a.Color; num.textContent = a.Number || "•";
-    const meta = el.querySelector(".meta"); meta.style.color = a.Color; meta.textContent = (st ? st + " · " : "") + KIND_LABEL[a.Kind];
+    const meta = el.querySelector(".meta"); meta.style.color = a.Color; meta.textContent = (st ? st + " · " : "") + KIND_LABEL[a.Kind] + (many > 1 ? " · " + many + " wskazania" : "");
     const inp = el.querySelector("textarea"); inp.value = a.Note || ""; inp.dataset.i = i; requestAnimationFrame(() => grow(inp));
     inp.oninput = () => { grow(inp); a.Note = inp.value; if (a.Kind === K.Bubble || a.Kind === K.Text) render(); changed(false, true); };
     inp.onfocus = () => { S.sel = i; render(); hint(); syncNoteSel(); };
-    el.querySelector(".del").onclick = () => { snapshot(); S.items.splice(i, 1); S.sel = -1; render(); changed(true); };
+    el.querySelector(".del").onclick = () => { snapshot(); const g = groupOf(a); S.items = S.items.filter(x => !g.includes(x)); S.sel = -1; render(); changed(true); };
     box.appendChild(el);
   });
   if (!box.children.length) box.innerHTML = '<div class="empty">Narysuj na obrazku ramkę, strzałkę, numer albo dymek – tu pojawi się pole na uwagę.</div>';
 }
 function grow(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
-function syncNoteSel() { document.querySelectorAll(".note").forEach(n => n.classList.toggle("sel", +n.dataset.i === S.sel)); }
+function syncNoteSel() { const h = headOf(S.sel); document.querySelectorAll(".note").forEach(n => n.classList.toggle("sel", +n.dataset.i === h)); }
 function focusNote(i) { const inp = document.querySelector('.note textarea[data-i="' + i + '"]'); if (inp) inp.focus(); else stage.focus(); }
 
 // ================= zmiany, cofanie =================
@@ -556,11 +601,11 @@ function changed(structure, typing) {
   clearTimeout(stateTimer); stateTimer = setTimeout(() => send({ t: "state", ...stateMsg() }), 120);
 }
 function rebuildNotesKeep() { const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.i : null; rebuildNotes(); if (f != null) focusNote(+f); }
-function stateMsg() { numberItems(); for (const a of S.items) for (const p of [a.A, a.B]) { p.X = Math.round(p.X); p.Y = Math.round(p.Y); } return { annotations: S.items, kind: S.kind, title: $("title").value.trim(), project: S.project }; }
+function stateMsg() { numberItems(); for (const a of S.items) a.Group = a.Group || 0; for (const a of S.items) for (const p of [a.A, a.B]) { p.X = Math.round(p.X); p.Y = Math.round(p.Y); } return { annotations: S.items, kind: S.kind, title: $("title").value.trim(), project: S.project }; }
 function recolor(hex) {
   S.color = hex; send({ t: "setting", key: "lastColor", value: String(hex) });
   const a = S.items[S.sel];
-  if (a && a.Color !== hex) { snapshot(); a.Color = hex; render(); rebuildNotesKeep(); changed(false, true); }
+  if (a && a.Color !== hex) { snapshot(); for (const m of groupOf(a)) m.Color = hex; render(); rebuildNotesKeep(); changed(false, true); }
   refreshToolbar();
 }
 function trim() { send({ t: "trim", ...stateMsg() }); }
@@ -652,7 +697,7 @@ document.addEventListener("keydown", e => {
   const map = { V: setMove, R: () => setTool(K.Box), A: () => setTool(K.Arrow), N: () => setTool(K.Step), B: () => setTool(K.Bubble), T: () => setTool(K.Text), M: () => setTool(K.Blur), P: trim };
   if (map[k]) { e.preventDefault(); map[k](); return; }
   if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); step(e.key === "ArrowLeft" ? -1 : 1); return; }
-  if (e.key === "Delete" && S.items[S.sel]) { e.preventDefault(); snapshot(); S.items.splice(S.sel, 1); S.sel = -1; render(); changed(true); }
+  if (e.key === "Delete" && S.items[S.sel]) { e.preventDefault(); snapshot(); removeItem(S.sel); S.sel = -1; render(); changed(true); }
 });
 
 // ================= wiadomości z programu =================

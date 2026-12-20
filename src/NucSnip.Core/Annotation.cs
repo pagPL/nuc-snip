@@ -33,6 +33,12 @@ namespace NucSnip.Core
         /// <summary>Numer na liście uwag (1..n) albo 0, gdy adnotacja nie ma numeru (np. rozmycie).</summary>
         [DataMember] public int Number;
 
+        /// <summary>
+        /// Grupa „jeden numer – wiele wskazań” (0 = brak). Strzałki/znaczniki z tą samą grupą dzielą numer i uwagę;
+        /// uwaga jest w pierwszym z grupy (w kolejności rysowania).
+        /// </summary>
+        [DataMember] public int Group;
+
         public bool IsNumbered => Kind == AnnotationKind.Box || Kind == AnnotationKind.Arrow
                                   || Kind == AnnotationKind.Step || Kind == AnnotationKind.Bubble;
 
@@ -135,11 +141,33 @@ namespace NucSnip.Core
 
     public static class Numbering
     {
-        /// <summary>Nadaje numery 1..n adnotacjom z numerem, w kolejności rysowania.</summary>
+        /// <summary>Nadaje numery 1..n adnotacjom z numerem, w kolejności rysowania. Grupa dostaje jeden numer.</summary>
         public static void Renumber(IList<Annotation> items)
         {
             int n = 0;
-            foreach (var a in items) a.Number = a.IsNumbered ? ++n : 0;
+            var groups = new Dictionary<int, int>();
+            foreach (var a in items)
+            {
+                if (!a.IsNumbered) { a.Number = 0; continue; }
+                if (a.Group > 0 && groups.TryGetValue(a.Group, out int g)) { a.Number = g; continue; }
+                a.Number = ++n;
+                if (a.Group > 0) groups[a.Group] = n;
+            }
+        }
+
+        /// <summary>Pierwsza adnotacja każdego numeru (ta z uwagą) razem z resztą wskazań tego numeru.</summary>
+        public static List<List<Annotation>> ByNumber(IList<Annotation> items)
+        {
+            Renumber(items);
+            var list = new List<List<Annotation>>();
+            var byNum = new Dictionary<int, List<Annotation>>();
+            foreach (var a in items)
+            {
+                if (a.Number <= 0) continue;
+                if (!byNum.TryGetValue(a.Number, out var l)) { l = new List<Annotation>(); byNum[a.Number] = l; list.Add(l); }
+                l.Add(a);
+            }
+            return list;
         }
     }
 }

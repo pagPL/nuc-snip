@@ -65,6 +65,43 @@ const { chromium } = require('playwright'); const fs = require('fs');
   const fin = await p.evaluate(() => __sent.filter(m => m.t === 'finish').pop());
   ok(fin && fin.mode === 'ClaudeCode' && fin.annotations.length === 3 && fin.annotations[0].Number === 1, 'Ctrl+Enter = agent AI, numery');
   ok(fin.annotations.every(a => Number.isInteger(a.A.X) && Number.isInteger(a.B.Y)), 'współrzędne całkowite');
+  // jeden numer – wiele wskazań: druga strzałka puszczona na numerze pierwszej
+  await p.evaluate(() => { S.items = []; S.undo = []; S.sel = -1; render(); rebuildNotes(); });
+  await p.locator('#stage').focus(); await p.keyboard.press('a');
+  await dragTo([200, 100], [600, 200]);                          // strzałka 1: grot 200,100, numer 600,200
+  await p.keyboard.type('Te same ikony');
+  await p.keyboard.press('Escape');
+  await dragTo([1000, 80], [1000, 300]);                         // zwykła strzałka 2
+  await p.keyboard.press('Escape');
+  await p.mouse.move(...at(900, 300)); await p.mouse.down(); await p.mouse.move(...at(605, 204), { steps: 5 });
+  ok((await p.evaluate(() => draft.Number)) === 1, 'w trakcie: numer 1 pod kursorem');
+  await p.mouse.up();
+  items = await p.evaluate(() => S.items);
+  ok(items.length === 3 && items[2].Group > 0 && items[2].Group === items[0].Group && !items[1].Group, 'strzałka dołączona do numeru 1');
+  ok(items[2].A.X === items[0].A.X && items[2].A.Y === items[0].A.Y, 'numer przyciągnięty do istniejącego');
+  ok(items.map(a => a.Number).join() === '1,2,1', 'numery 1,2,1');
+  ok((await p.evaluate(() => document.querySelectorAll('.note').length)) === 2, 'jedna uwaga na numer');
+  ok((await p.evaluate(() => document.activeElement.value)) === 'Te same ikony', 'fokus w uwadze numeru 1');
+  ok((await p.evaluate(() => document.querySelector('.note .meta').textContent)).includes('2 wskazania'), 'opis: 2 wskazania');
+  // przesunięcie numeru przesuwa go we wszystkich strzałkach
+  await p.keyboard.press('Escape'); await p.keyboard.press('v');
+  await dragTo([600, 200], [650, 250]);
+  items = await p.evaluate(() => S.items);
+  ok(Math.abs(items[0].A.X - 650) < 4 && items[0].A.X === items[2].A.X && Math.abs(items[2].B.X - 900) < 4, 'numer grupy przesuwa się razem');
+  await p.keyboard.press('Control+z');
+  await p.keyboard.press('Control+z'); items = await p.evaluate(() => S.items);
+  ok(items.length === 2 && !items[0].Group, 'Ctrl+Z cofa połączenie');
+  await p.keyboard.press('Control+y'); items = await p.evaluate(() => S.items);
+  ok(items.length === 3 && items[2].Group === items[0].Group, 'Ctrl+Y ponawia połączenie');
+  // Delete pierwszej strzałki: uwaga przechodzi na drugą
+  await p.evaluate(() => { S.sel = 0; }); await p.locator('#stage').focus(); await p.keyboard.press('Delete');
+  items = await p.evaluate(() => S.items);
+  ok(items.length === 2 && items[1].Note === 'Te same ikony' && items[1].Group === 0, 'Delete pierwszej – uwaga zostaje');
+  await p.keyboard.press('Control+z');
+  await p.keyboard.press('Enter');
+  const fin2 = await p.evaluate(() => __sent.filter(m => m.t === 'finish').pop());
+  ok(fin2.annotations.length === 3 && fin2.annotations[2].Group === fin2.annotations[0].Group && fin2.annotations[1].Group === 0, 'Group wysyłany do programu');
+  await p.screenshot({ path: '' + __dirname + '/wynik-grupa.png' });
   ok(errs.length === 0, 'brak błędów JS ' + errs.join(' | '));
   await p.screenshot({ path: '' + __dirname + '/wynik.png' });
   await b.close();

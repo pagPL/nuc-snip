@@ -515,3 +515,46 @@ public class ClipHtmlTests
         Assert.Contains("(1920×1080)", Prompt.ForClaudeCode(s, "x.png"));
     }
 }
+
+public class GroupTests
+{
+    static Annotation Arrow(int ax, int ay, int bx, int by, int group = 0, string note = "") =>
+        new Annotation { Kind = AnnotationKind.Arrow, A = new Pt(ax, ay), B = new Pt(bx, by), Group = group, Note = note };
+
+    [Fact]
+    public void Group_OneNumber_ManyPointers()
+    {
+        var items = new List<Annotation>
+        {
+            Arrow(50, 50, 10, 10, 1, "Te same przyciski"),
+            new Annotation { Kind = AnnotationKind.Box, A = new Pt(40, 40), B = new Pt(60, 60) },
+            Arrow(50, 50, 90, 90, 1),
+        };
+        Numbering.Renumber(items);
+        Assert.Equal(new[] { 1, 2, 1 }, items.Select(a => a.Number).ToArray());
+        var s = new Snip { Width = 100, Height = 100, Annotations = items };
+        var l = Prompt.NoteLines(s).ToArray();
+        Assert.Equal(2, l.Length);
+        Assert.Equal("1. (2 strzałki: lewa góra; prawy dół) Te same przyciski", l[0]);
+        Assert.Equal("2. (ramka, środek)", l[1]);
+    }
+
+    [Fact]
+    public void Group_FiveArrows_PluralAndStepIgnored()
+    {
+        var items = new List<Annotation> { new Annotation { Kind = AnnotationKind.Step, A = new Pt(50, 50), Group = 3, Note = "x" } };
+        for (int i = 0; i < 5; i++) items.Add(Arrow(50, 50, 10, 10, 3));
+        var s = new Snip { Width = 100, Height = 100, Annotations = items };
+        Assert.StartsWith("1. (5 strzałek: lewa góra;", Prompt.NoteLines(s).Single());
+    }
+
+    [Fact]
+    public void Group_SurvivesJson()
+    {
+        var back = Json.Read<List<Annotation>>(Json.Write(new List<Annotation> { Arrow(1, 1, 2, 2, 7) }));
+        Assert.Equal(7, back[0].Group);
+        // stary zapis bez pola Group
+        var old = Json.Read<List<Annotation>>("[{\"Kind\":1,\"A\":{\"X\":1,\"Y\":1},\"B\":{\"X\":5,\"Y\":5},\"Color\":\"#E5262B\",\"Note\":\"\",\"Number\":0}]");
+        Assert.Equal(0, old[0].Group);
+    }
+}
