@@ -440,7 +440,7 @@ namespace NucSnip
              .Append(",\"accent\":").Append(Hex(Brand.Accent)).Append(",\"accentHover\":").Append(Hex(Brand.AccentHover))
              .Append(",\"accentText\":").Append(Hex(Brand.AccentText)).Append(",\"text\":").Append(Hex(Brand.Text))
              .Append(",\"muted\":").Append(Hex(Brand.Muted)).Append(",\"border\":").Append(Hex(Brand.Border))
-             .Append(",\"logo\":").Append(Str(LogoUri())).Append("},\"palette\":[");
+             .Append("},\"palette\":[");
             bool first = true;
             foreach (var hex in Palette.All)
             {
@@ -473,15 +473,6 @@ namespace NucSnip
             b.Append(",\"browse\":").Append(BrowseJson());
             Post(b.Append('}').ToString());
             PostTokens();
-        }
-
-        static string _logo;
-        static string LogoUri()
-        {
-            if (_logo != null) return _logo;
-            var img = Brand.Logo();
-            if (img == null) return _logo = "";
-            using (img) using (var ms = new MemoryStream()) { img.Save(ms, ImageFormat.Png); return _logo = "data:image/png;base64," + Convert.ToBase64String(ms.ToArray()); }
         }
 
         static string Hex(Color c) => "\"#" + c.R.ToString("x2") + c.G.ToString("x2") + c.B.ToString("x2") + "\"";
