@@ -10,6 +10,8 @@ namespace NucSnip
     /// Niskopoziomowy hak klawiatury łapie tylko tę jedną kombinację i jej nie przepuszcza dalej;
     /// wszystkie inne klawisze idą bez zmian. Hak ma własny wątek, więc zajęty program nie spowalnia klawiatury.
     /// Gdy haka nie da się założyć, działa zwykły skrót (Win+Shift+Q).
+    /// Drugie zadanie: póki nakładka zaznaczania jest na ekranie, Esc i Enter idą zawsze do niej – nawet gdy
+    /// fokus klawiatury został w innym oknie (np. w ukrytym edytorze WebView2 przy drugim zrzucie).
     /// </summary>
     sealed class KeyHook : IDisposable
     {
@@ -40,6 +42,10 @@ namespace NucSnip
         uint _threadId;
         bool _swallowing;      // S wciśnięte w kombinacji – połykamy też powtórzenia i puszczenie
         public event Action Pressed;
+        /// <summary>false = Win+Shift+S zostaje dla Windows (ustawienie KeepWinShiftS); hak pilnuje wtedy tylko nakładki.</summary>
+        public bool TakeWinShiftS = true;
+        const int VK_ESCAPE = 0x1B, VK_RETURN = 0x0D, VK_Z = 0x5A;
+        bool _overlayKey;      // Esc/Enter oddany nakładce – połykamy też jego puszczenie
         public bool Active => _hook != IntPtr.Zero;
 
         /// <summary>Zakłada hak na osobnym wątku i czeka (krótko), czy się udało.</summary>
@@ -78,7 +84,15 @@ namespace NucSnip
                 var k = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
                 int msg = (int)wParam;
                 bool down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN, up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
-                if ((k.flags & LLKHF_INJECTED) == 0 && k.vkCode == SystemHotkey.VkS)
+                bool ctrlZ = k.vkCode == VK_Z && Down(VK_CONTROL);
+                if ((k.flags & LLKHF_INJECTED) == 0 && (k.vkCode == VK_ESCAPE || k.vkCode == VK_RETURN || ctrlZ))
+                {
+                    var key = k.vkCode == VK_ESCAPE ? System.Windows.Forms.Keys.Escape : k.vkCode == VK_RETURN ? System.Windows.Forms.Keys.Enter
+                            : System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.Z;
+                    if (down && OverlayForm.HookKey(key)) { _overlayKey = true; return (IntPtr)1; }
+                    if (up && _overlayKey) { _overlayKey = false; return (IntPtr)1; }
+                }
+                if (TakeWinShiftS && (k.flags & LLKHF_INJECTED) == 0 && k.vkCode == SystemHotkey.VkS)
                 {
                     if (down && (_swallowing || SystemHotkey.Matches((int)k.vkCode, Down(VK_LWIN) || Down(VK_RWIN), Down(VK_SHIFT), Down(VK_CONTROL), Down(VK_MENU))))
                     {

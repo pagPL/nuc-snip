@@ -29,6 +29,22 @@ namespace NucSnip.Core
         /// <summary>„Screenshot_20261217-201530.jpg” ➜ „Screenshot_20261217-201530 opis” (PNG + .md obok oryginału).</summary>
         public static string DescribedBaseName(string original) => Path.GetFileNameWithoutExtension(original) + DescribedSuffix;
 
+        /// <summary>Pełna ścieżka opisanej kopii: obok oryginału, „… opis.png”.</summary>
+        public static string DescribedPath(string original) =>
+            Path.Combine(Path.GetDirectoryName(original) ?? "", DescribedBaseName(original) + ".png");
+
+        /// <summary>
+        /// Gdzie leżą zapisane uwagi do zdjęcia: sam plik (nasz zrzut) albo jego opisana kopia obok
+        /// (zdjęcie z telefonu opisane wcześniej – także automatycznie przy przejściu strzałką). null = brak uwag.
+        /// </summary>
+        public static string SavedPng(string path, Func<string, bool> hasData)
+        {
+            if (hasData(path)) return path;
+            if (IsDescribed(path)) return null;
+            string d = DescribedPath(path);
+            return hasData(d) ? d : null;
+        }
+
         /// <summary>
         /// Zrzut z telefonu (pionowy, gęsty ekran) ma ~2,5–3,5 piksela na punkt. Dla Claude wystarczy ~1 piksel na punkt
         /// (szerokość telefonu ~411 punktów), więc zwracamy skalę, jak dla monitora 250–350%. Dla zrzutów z PC – 1.

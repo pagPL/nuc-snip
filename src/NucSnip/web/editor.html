@@ -625,6 +625,7 @@ function undo() { swap(S.undo, S.redo); }
 function redo() { swap(S.redo, S.undo); }
 let stateTimer;
 function changed(structure, typing) {
+  S.dirty = true;
   if (structure) rebuildNotes(); else if (!typing) { rebuildNotesKeep(); }
   hint();
   clearTimeout(stateTimer); stateTimer = setTimeout(() => send({ t: "state", ...stateMsg() }), 120);
@@ -668,10 +669,8 @@ document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => finish(b
 document.querySelectorAll("#size button").forEach(b => b.onclick = () => { S.settings.agentSmall = b.dataset.v === "small"; send({ t: "setting", key: "agentSmall", value: String(S.settings.agentSmall) }); refreshSize(); changed(false, true); });
 document.querySelectorAll(".switch").forEach(el => el.onclick = () => toggle(el.dataset.sw));
 document.querySelectorAll("[data-act]").forEach(b => b.onclick = () => step(b.dataset.act === "prev" ? -1 : 1));
-function step(dir) {
-  if (!S.items.length) { send({ t: "step", dir }); return; }
-  modal("Przejść dalej bez zapisu?", '<div style="font-size:13px;color:var(--muted)">Uwagi do tego zdjęcia nie zostały zapisane (Enter zapisuje).</div>', [["Wróć", false], ["Dalej", true, () => send({ t: "step", dir })]]);
-}
+/** Strzałka = następne zdjęcie, bez pytania: zmienione uwagi program zapisuje sam (wrócisz do nich strzałką). */
+function step(dir) { clearTimeout(stateTimer); send({ t: "step", dir, dirty: S.dirty, ...stateMsg() }); }
 function toggle(k) {
   S.settings[k] = !S.settings[k]; send({ t: "setting", key: k, value: String(S.settings[k]) }); refreshSwitches();
   if (k === "colorStatus") rebuildNotesKeep();
@@ -709,7 +708,11 @@ function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add(
 
 // ================= klawisze =================
 document.addEventListener("keydown", e => {
-  if (modalOpen()) { if (e.key === "Escape") { e.preventDefault(); closeModal(); } return; }
+  if (modalOpen()) {
+    if (e.key === "Escape") { e.preventDefault(); closeModal(); }
+    else if (e.key === "Enter" && !e.repeat && document.activeElement.id !== "mInput") { e.preventDefault(); const b = document.querySelector("#mActs .btn.main"); if (b) b.click(); }
+    return;
+  }
   const typing = document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName);
   const k = e.key.length === 1 ? e.key.toUpperCase() : e.key;
   if (e.altKey && !e.ctrlKey) { const p = S.palette.find(p => p.key === k); if (p) { e.preventDefault(); recolor(p.hex); return; } }
@@ -754,7 +757,7 @@ function loadImage(m, keepItems) {
     img.onload = () => {
       S.img = img; S.w = img.naturalWidth; S.h = img.naturalHeight; S.unit = Math.max(1, m.unit || 1);
       cv.width = S.w; cv.height = S.h; S.agent = m.agent || { w: S.w, h: S.h };
-      if (!keepItems) { S.items = m.annotations || []; S.undo = []; S.redo = []; }
+      if (!keepItems) { S.items = m.annotations || []; S.undo = []; S.redo = []; S.dirty = false; }
       S.sel = -1; S.fit = true; setZoom(fitZoom()); render(); rebuildNotes(); refreshSize(); res();
     };
     img.src = m.url;
@@ -769,13 +772,13 @@ async function onHost(m) {
       buildToolbar(); fillProjects(); fillKinds(); refreshSwitches();
       await loadImage(m.image);
       $("browse").classList.toggle("show", !!m.browse); if (m.browse) $("browsePos").textContent = (m.browse.index + 1) + " / " + m.browse.count;
-      stage.focus(); changed(false, true); break;
+      stage.focus(); changed(false, true); S.dirty = false; break;
     case "image":
       await loadImage(m.image, !m.image.annotations);
       if (m.image.annotations) { S.items = m.image.annotations; S.undo = []; S.redo = []; render(); rebuildNotes(); }
       if (m.title !== undefined) { $("title").value = m.title; S.kind = m.kind || 0; fillKinds(); }
       if (m.browse) $("browsePos").textContent = (m.browse.index + 1) + " / " + m.browse.count;
-      changed(false, true); break;
+      changed(false, true); if (m.image.annotations) S.dirty = false; break;
     case "tokens": showTokens(m); break;
     case "clear": S.img = null; S.items = []; S.sel = -1; ctx.clearRect(0, 0, cv.width, cv.height); $("notes").innerHTML = ""; closeModal(); break;
     case "toast": toast(m.text); break;

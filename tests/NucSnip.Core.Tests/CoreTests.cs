@@ -395,6 +395,17 @@ public class BrowseTests : IDisposable
     }
 
     [Fact]
+    public void SavedNotesFoundBesideOriginal()
+    {
+        string orig = Path.Combine("x", "Screenshot_1.jpg"), desc = Path.Combine("x", "Screenshot_1 opis.png");
+        Assert.Equal(desc, Browse.DescribedPath(orig));
+        Assert.Null(Browse.SavedPng(orig, p => false));
+        Assert.Equal(desc, Browse.SavedPng(orig, p => p == desc));     // opisane wcześniej (np. autozapis strzałką)
+        Assert.Equal(orig, Browse.SavedPng(orig, p => true));          // nasz zrzut – sam plik
+        Assert.Null(Browse.SavedPng(desc, p => p != desc));
+    }
+
+    [Fact]
     public void PhoneScale()
     {
         Assert.Equal(1080 / 411.0, Browse.GuessScale(1080, 2400), 3);

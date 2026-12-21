@@ -36,7 +36,7 @@ namespace NucSnip
         readonly List<ToolStripButton> _colorButtons = new List<ToolStripButton>();
         AgentSize.Size _agent;
         double _dpi;
-        List<string> _files; int _index; Func<string, Loaded> _loader;
+        List<string> _files; int _index; Func<string, Loaded> _loader; Func<string> _autosave;
         readonly List<string> _parts = new List<string>();
         bool _sideBySide = true;
         bool _ownsImage;
@@ -306,9 +306,9 @@ namespace NucSnip
             Text = Brand.Id + " – poprawa: " + (snip.FileName ?? "");
         }
 
-        public void EnableBrowse(List<string> files, int index, Func<string, Loaded> loader)
+        public void EnableBrowse(List<string> files, int index, Func<string, Loaded> loader, Func<string> autosave)
         {
-            _files = files; _index = index; _loader = loader;
+            _files = files; _index = index; _loader = loader; _autosave = autosave;
             UpdateBrowseTitle();
         }
 
@@ -323,9 +323,8 @@ namespace NucSnip
             if (_files == null || _files.Count == 0) return;
             int next = _index + delta;
             if (next < 0 || next >= _files.Count) return;
-            if (_canvas.Items.Count > 0 &&
-                MessageBox.Show(this, "Przejść dalej bez zapisu uwag do tego zdjęcia?\n(Enter zapisuje)", Brand.Id, MessageBoxButtons.YesNo) != DialogResult.Yes)
-                return;
+            // bez pytania: uwagi zapisują się same
+            if (_canvas.Items.Count > 0) _autosave?.Invoke();
             Loaded img;
             try { img = _loader(_files[next]); }
             catch (Exception ex) { MessageBox.Show(this, "Nie da się otworzyć: " + ex.Message, Brand.Id); return; }
