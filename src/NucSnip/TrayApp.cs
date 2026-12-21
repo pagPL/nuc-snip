@@ -17,6 +17,7 @@ namespace NucSnip
         readonly Settings _settings;
         readonly NotifyIcon _icon;
         readonly HotKey _hotkey;
+        readonly KeyHook _keys;        // hak klawiatury (Esc w nakładce; Win+Shift+S)
         readonly KeyHook _winShiftS;   // przejęty Win+Shift+S (null = wyłączony w ustawieniach)
         readonly Control _ui = new Control(); // do wywołań z innych wątków
         bool _busy;
@@ -33,9 +34,11 @@ namespace NucSnip
 
             _hotkey = new HotKey(_settings.HotkeyCandidates());
             _hotkey.Pressed += Capture;
+            // hak zawsze: pilnuje Esc/Enter w nakładce zaznaczania; Win+Shift+S przejmuje tylko, gdy nie zostawiono go Windows
+            _keys = new KeyHook { TakeWinShiftS = !_settings.KeepWinShiftS };
             if (!_settings.KeepWinShiftS)
             {
-                _winShiftS = new KeyHook();
+                _winShiftS = _keys;
                 _winShiftS.Pressed += () => _ui.BeginInvoke((Action)Capture); // hak musi oddać sterowanie od razu
             }
             _icon = new NotifyIcon { Icon = AppIcon(), Text = Brand.Id + " (" + HotkeyLabel + ")", Visible = true };
@@ -416,12 +419,14 @@ namespace NucSnip
         /// <summary>Zdjęcie do edytora; nasz zapisany zrzut wraca jako czysty obraz + znaczniki.</summary>
         static Loaded LoadForEdit(string path)
         {
-            if (EditStore.Has(path))
+            // nasz zapisany zrzut albo zdjęcie opisane wcześniej (kopia „… opis.png” obok) – wracają znaczniki i uwagi
+            string saved = Browse.SavedPng(path, EditStore.Has);
+            if (saved != null)
             {
-                var snip = EditStore.Load(path);
+                var snip = EditStore.Load(saved);
                 if (snip != null)
                 {
-                    var clean = LoadImage(EditStore.CleanPath(path));
+                    var clean = LoadImage(EditStore.CleanPath(saved));
                     double dpi = snip.Width > 0 && snip.AgentWidth > 0 ? Math.Max(1.0, snip.Width / (double)snip.AgentWidth) : clean.Item2;
                     return new Loaded { Image = clean.Item1, Dpi = dpi, Existing = snip };
                 }
@@ -465,35 +470,14 @@ namespace NucSnip
                 var first = LoadForEdit(path);
                 using (var ed = Editors.Create(_settings.ClassicEditor, first.Image, first.Dpi, Path.GetFileName(path), _settings, SaveSettings))
                 {
-                    ed.EnableBrowse(files, i, LoadForEdit);
+                    ed.EnableBrowse(files, i, LoadForEdit, () => AutoSave(ed));
                     ed.ApplyExisting(first.Existing);
                     _editor = ed;
                     var result = ed.ShowDialog();
                     _editor = null;
                     if (result == DialogResult.OK)
                     {
-                        string file = ed.CurrentFile;
-                        var snip = ed.BuildSnip();
-                        Output.Result r;
-                        if (ed.Existing != null)
-                        {
-                            // poprawa zapisanego zrzutu: zostają dane z pierwszego zapisu, nadpisujemy PNG i .md
-                            var ex = ed.Existing;
-                            snip.Taken = ex.Taken; snip.AppName = ex.AppName; snip.WindowTitle = ex.WindowTitle;
-                            snip.Document = ex.Document; snip.Location = ex.Location; snip.Context = string.IsNullOrEmpty(snip.Context) ? ex.Context : snip.Context;
-                            if (string.IsNullOrEmpty(snip.Project)) snip.Project = ex.Project;
-                            r = Output.Save(ed.Image, snip, ed.Dpi, ed.Mode, _settings, Notebook, null, file);
-                        }
-                        else
-                        {
-                            snip.Taken = File.GetLastWriteTime(file);
-                            snip.WindowTitle = Path.GetFileName(file);
-                            snip.Document = file;   // oryginał (np. zrzut z telefonu)
-                            r = Output.Save(ed.Image, snip, ed.Dpi, ed.Mode, _settings, Notebook, file);
-                        }
-                        _last = snip; _lastPng = r.PngPath; _lastMode = ed.Mode == OutputMode.SaveOnly ? OutputMode.Chat : ed.Mode;
-                        Remember(r.PngPath);
-                        SaveSettings();
+                        var r = SaveBrowsed(ed, ed.Mode);
                         Tip(r.Message, ToolTipIcon.Info);
                     }
                     ed.Image?.Dispose();
@@ -501,6 +485,42 @@ namespace NucSnip
             }
             catch (Exception ex) { Tip("Błąd: " + ex.Message, ToolTipIcon.Error); }
             finally { _busy = false; _editor = null; }
+        }
+
+        /// <summary>Zapis opisu przeglądanego zdjęcia: poprawa zapisanego (nadpisanie) albo nowa kopia „… opis.png” obok.</summary>
+        Output.Result SaveBrowsed(ISnipEditor ed, OutputMode mode)
+        {
+            string file = ed.CurrentFile;
+            var snip = ed.BuildSnip();
+            Output.Result r;
+            if (ed.Existing != null)
+            {
+                // poprawa zapisanego zrzutu: zostają dane z pierwszego zapisu, nadpisujemy PNG i .md
+                var ex = ed.Existing;
+                snip.Taken = ex.Taken; snip.AppName = ex.AppName; snip.WindowTitle = ex.WindowTitle;
+                snip.Document = ex.Document; snip.Location = ex.Location; snip.Context = string.IsNullOrEmpty(snip.Context) ? ex.Context : snip.Context;
+                if (string.IsNullOrEmpty(snip.Project)) snip.Project = ex.Project;
+                string target = Browse.SavedPng(file, EditStore.Has) ?? (Browse.IsDescribed(file) ? file : Browse.DescribedPath(file));
+                r = Output.Save(ed.Image, snip, ed.Dpi, mode, _settings, Notebook, null, target);
+            }
+            else
+            {
+                snip.Taken = File.GetLastWriteTime(file);
+                snip.WindowTitle = Path.GetFileName(file);
+                snip.Document = file;   // oryginał (np. zrzut z telefonu)
+                r = Output.Save(ed.Image, snip, ed.Dpi, mode, _settings, Notebook, file);
+            }
+            _last = snip; _lastPng = r.PngPath; _lastMode = mode == OutputMode.SaveOnly ? OutputMode.Chat : mode;
+            Remember(r.PngPath);
+            SaveSettings();
+            return r;
+        }
+
+        /// <summary>Strzałka do innego zdjęcia: uwagi zapisują się same, bez pytania (wrócisz do nich strzałką).</summary>
+        string AutoSave(ISnipEditor ed)
+        {
+            try { return "Zapisano uwagi: " + Path.GetFileName(SaveBrowsed(ed, OutputMode.SaveOnly).PngPath); }
+            catch (Exception ex) { return "Nie zapisano uwag: " + ex.Message; }
         }
 
         void ChooseBrowseFolder()
@@ -596,7 +616,7 @@ namespace NucSnip
             _icon.Visible = false;
             _icon.Dispose();
             _hotkey.Dispose();
-            _winShiftS?.Dispose();
+            _keys?.Dispose();
             base.ExitThreadCore();
         }
     }

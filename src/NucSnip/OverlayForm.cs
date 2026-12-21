@@ -46,13 +46,52 @@ namespace NucSnip
             base.WndProc(ref m);
         }
 
+        static volatile OverlayForm _open;   // nakładka na ekranie (czyta ją hak klawiatury z własnego wątku)
+
+        /// <summary>
+        /// Hak klawiatury: Esc/Enter/Ctrl+Z, gdy nakładka jest otwarta – trafia do niej, gdziekolwiek jest fokus.
+        /// Bez tego przy drugim zrzucie z otwartego edytora klawisze szły do ukrytego okna WebView2 i z zaznaczania
+        /// nie dało się wyjść. true = klawisz przejęty.
+        /// </summary>
+        public static bool HookKey(Keys key)
+        {
+            var f = _open;
+            if (f == null || f.IsDisposed || !f.IsHandleCreated) return false;
+            try { f.BeginInvoke((Action)(() => f.Key(key))); return true; }
+            catch { return false; }
+        }
+
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
             Bounds = _virtual;
+            _open = this;
+            TakeFocus();
+            BeginInvoke((Action)TakeFocus);      // drugi raz, gdy Windows skończy przełączać okna
+            UpdateHover(PointToClient(Cursor.Position));
+        }
+
+        void TakeFocus()
+        {
+            if (IsDisposed) return;
             Activate();
             Native.SetForegroundWindow(Handle);
-            UpdateHover(PointToClient(Cursor.Position));
+            Focus();
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            if (_open == this) _open = null;
+            base.OnFormClosed(e);
+        }
+
+        bool Key(Keys keyData)
+        {
+            if (DialogResult != DialogResult.None || IsDisposed) return true;
+            if (keyData == Keys.Escape) { DialogResult = DialogResult.Cancel; return true; }
+            if (keyData == Keys.Enter) { BrowseRequested = true; DialogResult = DialogResult.Cancel; return true; }
+            if (keyData == (Keys.Control | Keys.Z)) { RestoreRequested = true; DialogResult = DialogResult.Cancel; return true; }
+            return false;
         }
 
         Point ToImage(Point client) => client; // forma leży dokładnie na pulpicie wirtualnym
@@ -121,9 +160,7 @@ namespace NucSnip
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
-            if (keyData == Keys.Escape) { DialogResult = DialogResult.Cancel; return true; }
-            if (keyData == Keys.Enter) { BrowseRequested = true; DialogResult = DialogResult.Cancel; return true; }
-            if (keyData == (Keys.Control | Keys.Z)) { RestoreRequested = true; DialogResult = DialogResult.Cancel; return true; }
+            if (Key(keyData)) return true;
             return base.ProcessCmdKey(ref msg, keyData);
         }
 

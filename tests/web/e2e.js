@@ -124,6 +124,22 @@ const { chromium } = require('playwright'); const fs = require('fs');
   await p.locator('#mActs .btn.main').click();
   const tail = await p.evaluate(() => __sent.slice(-2));
   ok(tail[0].t === 'state' && tail[0].annotations[0].Note === 'Przycisk Zapisz teraz' && tail[1].t === 'cancel', 'Esc: stan przed zamknięciem');
+  // przeglądanie: strzałka przechodzi od razu, bez okienka; zmienione uwagi idą do zapisu (dirty)
+  await p.evaluate(img => __dispatch({ t: 'image', image: { url: img, unit: 1, agent: { w: 1568, h: 352 }, annotations: [] }, browse: { index: 0, count: 3 } }), img);
+  await p.waitForTimeout(200);
+  await p.locator('#stage').focus(); await p.keyboard.press('ArrowRight');
+  let st = await p.evaluate(() => __sent.filter(m => m.t === 'step').pop());
+  ok(st && st.dir === 1 && st.dirty === false, 'strzałka bez zmian – bez zapisu');
+  await p.keyboard.press('r'); await dragTo([100, 50], [300, 150]); await p.keyboard.type('Do zapisu'); await p.keyboard.press('Escape');
+  await p.keyboard.press('ArrowLeft');
+  st = await p.evaluate(() => __sent.filter(m => m.t === 'step').pop());
+  ok(!(await p.evaluate(() => modalOpen())), 'strzałka z uwagami – bez okienka');
+  ok(st.dir === -1 && st.dirty === true && st.annotations.length === 1 && st.annotations[0].Note === 'Do zapisu', 'strzałka wysyła uwagi do autozapisu');
+  // okienko: Enter = główny przycisk
+  await p.keyboard.press('Escape');
+  ok(await p.evaluate(() => modalOpen()), 'Esc z uwagami – okienko zamknięcia');
+  await p.keyboard.press('Enter');
+  ok(!(await p.evaluate(() => modalOpen())) && (await p.evaluate(() => __sent[__sent.length - 1].t)) === 'cancel', 'Enter w okienku = Zamknij');
   // przewijanie: 12 uwag w niskim oknie – zaznaczona uwaga zawsze widoczna
   await p.setViewportSize({ width: 1366, height: 720 });
   await p.evaluate(() => { S.items = []; for (let i = 0; i < 12; i++) S.items.push({ Kind: 0, A: { X: 20 + i * 120, Y: 40 }, B: { X: 120 + i * 120, Y: 140 }, Color: '#E5262B', Note: 'Uwaga ' + (i + 1) + ' – dłuższy opis, który zawija się na dwie linijki', Number: 0 }); S.sel = -1; render(); rebuildNotes(); });

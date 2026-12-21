@@ -25,7 +25,8 @@ namespace NucSnip
         string CurrentFile { get; }
         Snip Existing { get; }
         void ApplyExisting(Snip snip);
-        void EnableBrowse(List<string> files, int index, Func<string, Loaded> loader);
+        /// <param name="autosave">zapis uwag bieżącego zdjęcia przed przejściem strzałką; zwraca tekst do pokazania</param>
+        void EnableBrowse(List<string> files, int index, Func<string, Loaded> loader, Func<string> autosave);
         void Append(Bitmap second, string source);
         Snip BuildSnip();
         DialogResult ShowDialog();
@@ -144,6 +145,7 @@ namespace NucSnip
         [DataMember] public string name = "";
         [DataMember] public int kind;
         [DataMember] public int dir;
+        [DataMember] public bool dirty;   // przy „step”: uwagi zmienione od wczytania zdjęcia
         [DataMember] public List<Annotation> annotations;
     }
 #pragma warning restore CS0649
@@ -163,7 +165,7 @@ namespace NucSnip
         bool _sideBySide = true;
         List<Annotation> _items = new List<Annotation>();
         int _kind; string _title = "";
-        List<string> _files; int _index; Func<string, Loaded> _loader;
+        List<string> _files; int _index; Func<string, Loaded> _loader; Func<string> _autosave;
         byte[] _imgBytes; int _imgVer;
 
         public Form Window => this;
@@ -249,7 +251,7 @@ namespace NucSnip
             _image = image; _ownsImage = false; _dpi = dpi;
             _parts.Clear(); _parts.Add(source ?? ""); _sideBySide = true;
             _items = new List<Annotation>(); _kind = 0; _title = "";
-            _files = null; _index = -1; _loader = null;
+            _files = null; _index = -1; _loader = null; _autosave = null;
             Existing = null; Mode = OutputMode.Chat;
             _agent = AgentSize.Target(image.Width, image.Height, dpi, settings.MaxLongEdge, settings.MaxPixels);
             Text = Brand.Id + " – " + (string.IsNullOrWhiteSpace(source) ? "zrzut" : source);
@@ -285,9 +287,9 @@ namespace NucSnip
             Text = Brand.Id + " – poprawa: " + (snip.FileName ?? "");
         }
 
-        public void EnableBrowse(List<string> files, int index, Func<string, Loaded> loader)
+        public void EnableBrowse(List<string> files, int index, Func<string, Loaded> loader, Func<string> autosave)
         {
-            _files = files; _index = index; _loader = loader;
+            _files = files; _index = index; _loader = loader; _autosave = autosave;
             BrowseTitle();
         }
 
@@ -368,7 +370,7 @@ namespace NucSnip
                     }
                     break;
                 case "trim": TakeState(m); Trim(); break;
-                case "step": Step(m.dir); break;
+                case "step": TakeState(m); Step(m.dir, m.dirty); break;
             }
         }
 
@@ -545,11 +547,13 @@ namespace NucSnip
             PostImage(false, false);   // znaczniki pierwszej części zostają na miejscu
         }
 
-        void Step(int delta)
+        void Step(int delta, bool dirty)
         {
             if (_files == null || _files.Count == 0) return;
             int next = _index + delta;
             if (next < 0 || next >= _files.Count) return;
+            // bez pytania: zmienione uwagi zapisują się same (także usunięcie wszystkich z zapisanego zdjęcia)
+            string saved = dirty && (_items.Count > 0 || Existing != null) ? _autosave?.Invoke() : null;
             Loaded img;
             try { img = _loader(_files[next]); }
             catch (Exception ex) { Post("{\"t\":\"toast\",\"text\":" + Str("Nie da się otworzyć: " + ex.Message) + "}"); return; }
@@ -562,6 +566,7 @@ namespace NucSnip
             BrowseTitle();
             if (img.Existing != null) ApplyExisting(img.Existing);
             PostImage(true, true);
+            if (saved != null) Post("{\"t\":\"toast\",\"text\":" + Str(saved) + "}");
         }
 
         FormWindowState _wasState; Rectangle _wasBounds;
