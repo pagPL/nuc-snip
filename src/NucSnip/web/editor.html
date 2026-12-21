@@ -26,7 +26,6 @@ kbd {
 /* ---------- górny pasek ---------- */
 #top { grid-area: top; background: var(--bar); color: #fff; display: flex; align-items: center; gap: 8px; padding: 0 12px; min-width: 0; }
 #brand { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 15px; white-space: nowrap; margin-right: 6px; }
-#brand img { width: 28px; height: 28px; border-radius: 7px; }
 #tools { display: flex; align-items: center; gap: 2px; margin: 0 auto; min-width: 0; }
 .group { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(255,255,255,.05); }
 .tb {
@@ -173,7 +172,7 @@ body.nolabels .grid2 .btn span small { display: none; }
 </head>
 <body>
 <header id="top">
-  <div id="brand"><img id="logo" alt=""><span id="brandTitle">NUC Snip</span></div>
+  <div id="brand"><span id="brandTitle">NUC Snip</span></div>
   <div id="browse"><button class="tb" data-act="prev" title="Poprzednie zdjęcie (←)">‹</button><span id="browsePos"></span><button class="tb" data-act="next" title="Następne zdjęcie (→)">›</button><div class="sep"></div></div>
   <div id="tools"></div>
 </header>
@@ -748,7 +747,7 @@ function applyBrand(b) {
   const r = document.documentElement.style;
   for (const [k, v] of Object.entries({ side: b.side, bar: b.barBg, "bar-hover": b.barHover, canvas: b.canvasBg, accent: b.accent, "accent-hover": b.accentHover, "accent-text": b.accentText, text: b.text, muted: b.muted, border: b.border }))
     if (v) r.setProperty("--" + k, v);
-  $("brandTitle").textContent = b.title; if (b.logo) $("logo").src = b.logo; else $("logo").style.display = "none";
+  $("brandTitle").textContent = b.title;
   document.title = b.title;
 }
 function loadImage(m, keepItems) {

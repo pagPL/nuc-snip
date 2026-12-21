@@ -5,3 +5,4 @@ dist/
 .vs/
 nuc-snip-ustawienia.json
 TestResults/
+tests/web/wynik-*.png

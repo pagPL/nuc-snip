@@ -11,12 +11,13 @@ const { chromium } = require('playwright'); const fs = require('fs');
   const img = 'data:image/png;base64,' + fs.readFileSync('' + __dirname + '/sample.png').toString('base64');
   const ok = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1; } else console.log('ok', m); };
   ok((await p.evaluate(() => __sent[0].t)) === 'ready', 'ready');
-  await p.evaluate(img => __dispatch({ t: 'init', brand: { title: 'NUC Snip', logo: '' },
+  await p.evaluate(img => __dispatch({ t: 'init', brand: { title: 'NUC Snip' },
     palette: [{hex:'#E5262B',name:'czerwony',status:'do poprawy',key:'R'},{hex:'#F28C18',name:'pomarańczowy',status:'do sprawdzenia',key:'O'},{hex:'#1A9E4B',name:'zielony',status:'OK',key:'G'},{hex:'#1F6FEB',name:'niebieski',status:null,key:'B'},{hex:'#1B1B1B',name:'czarny',status:null,key:'K'}],
     kinds: ['do poprawy','błąd','pytanie','informacja'], kind: 0, projects: [], project: '', title: '',
     settings: { colorStatus: true, compare: true, labels: true, agentSmall: true, lastColor: '#E5262B' },
     image: { url: img, unit: 1, agent: { w: 1568, h: 352 }, annotations: [] }, browse: null }), img);
   await p.waitForTimeout(300);
+  ok((await p.locator('#top img').count()) === 0, 'pod belką okna bez drugiego logo (logo tylko na belce)');
   const box = await p.locator('#cv').boundingBox();
   const at = (x, y) => [box.x + x * box.width / 1568, box.y + y * box.height / 352];
   const focusLastNote = () => p.locator('.note textarea').last().focus();
