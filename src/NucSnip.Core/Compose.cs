@@ -89,6 +89,9 @@ namespace NucSnip.Core
                 case Grip.Bottom: by += dy; break;
             }
             a.A = new Pt(ax, ay); a.B = new Pt(bx, by);
+            if (a.Points == null) return;
+            if (g == Grip.Whole) for (int i = 0; i < a.Points.Count; i++) a.Points[i] = new Pt(a.Points[i].X + dx, a.Points[i].Y + dy);
+            else if (a.IsLine) a.Points = null;   // prosty edytor nie liczy trasy – po przesunięciu końca linia jest prosta
         }
 
         /// <summary>Po puszczeniu myszy: ramka przeciągnięta „na lewą stronę” wraca do porządku.</summary>

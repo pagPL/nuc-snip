@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Linq;
 using NucSnip.Core;
 
 namespace NucSnip
@@ -129,13 +130,25 @@ namespace NucSnip
             {
                 if (a.IsLine)
                 {
-                    PointF p = new PointF(a.A.X, a.A.Y), q = new PointF(a.B.X, a.B.Y);
-                    float len = (float)Math.Max(1, Math.Sqrt((q.X - p.X) * (q.X - p.X) + (q.Y - p.Y) * (q.Y - p.Y)));
-                    float ux = (q.X - p.X) / len, uy = (q.Y - p.Y) / len, head = (float)(HeadLength(a) * unit);
-                    PointF start = p, end = q;
-                    if (a.Kind != AnnotationKind.Line) end = Head(g, fill, q, ux, uy, head);
-                    if (a.Kind == AnnotationKind.DoubleArrow) start = Head(g, fill, p, -ux, -uy, head);
-                    g.DrawLine(pen, start, end);
+                    var pts = Vertices(a);
+                    int n = pts.Length - 1;
+                    float head = (float)(HeadLength(a) * unit);
+                    PointF start = pts[0], end = pts[n];
+                    if (a.Kind != AnnotationKind.Line) end = Head(g, fill, pts[n], pts[n - 1], head);
+                    if (a.Kind == AnnotationKind.DoubleArrow) start = Head(g, fill, pts[0], pts[1], head);
+                    pts[0] = start; pts[n] = end;
+                    if (LinePath.IsCurve(a)) g.DrawBezier(pen, pts[0], pts[1], pts[2], pts[3]);
+                    else g.DrawLines(pen, pts);
+                }
+                else if (a.Kind == AnnotationKind.Polyline)
+                {
+                    var pts = Vertices(a);
+                    if (a.Closed && pts.Length > 2)
+                    {
+                        if (a.Fill != NucSnip.Core.FillMode.None) g.FillPolygon(fill, pts);
+                        g.DrawPolygon(pen, pts);
+                    }
+                    else g.DrawLines(pen, pts);
                 }
                 else
                 {
@@ -150,9 +163,17 @@ namespace NucSnip
             if (!string.IsNullOrWhiteSpace(a.Note)) ShapeText(g, a, col, unit);
         }
 
-        /// <summary>Grot w punkcie tip; zwraca miejsce, gdzie kończy się linia.</summary>
-        static PointF Head(Graphics g, Brush b, PointF tip, float ux, float uy, float head)
+        static PointF[] Vertices(Annotation a)
         {
+            if (a.Points == null || a.Points.Count < 2) return new[] { new PointF(a.A.X, a.A.Y), new PointF(a.B.X, a.B.Y) };
+            return a.Points.ConvertAll(p => new PointF(p.X, p.Y)).ToArray();
+        }
+
+        /// <summary>Grot w punkcie tip, skierowany od punktu from; zwraca miejsce, gdzie kończy się linia.</summary>
+        static PointF Head(Graphics g, Brush b, PointF tip, PointF from, float head)
+        {
+            float len = (float)Math.Max(1, Math.Sqrt((tip.X - from.X) * (tip.X - from.X) + (tip.Y - from.Y) * (tip.Y - from.Y)));
+            float ux = (tip.X - from.X) / len, uy = (tip.Y - from.Y) / len;
             float x = tip.X - ux * head, y = tip.Y - uy * head, h = head / 2;
             g.FillPolygon(b, new[] { tip, new PointF(x - uy * h, y + ux * h), new PointF(x + uy * h, y - ux * h) });
             return new PointF(x, y);
@@ -181,9 +202,11 @@ namespace NucSnip
             var r = R(a);
             float cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f;
             if (a.Kind == AnnotationKind.Triangle) cy += r.Height / 6f;
+            bool line = a.IsLine || (a.Kind == AnnotationKind.Polyline && !a.Closed);
+            if (line) { var m = LinePath.Middle(a); cx = (float)m.X; cy = (float)m.Y; }
             double share = a.Kind == AnnotationKind.Diamond || a.Kind == AnnotationKind.Triangle ? 0.55 : a.Kind == AnnotationKind.Ellipse ? 0.75 : 0.92;
-            int max = (int)Math.Max(60 * unit, a.IsLine ? 200 * unit : r.Width * share);
-            bool solid = a.Fill == NucSnip.Core.FillMode.Solid && !a.IsLine;
+            int max = (int)Math.Max(60 * unit, line ? 200 * unit : r.Width * share);
+            bool solid = a.Fill == NucSnip.Core.FillMode.Solid && !line;
             using (var f = F(unit * 1.2))
             using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
             {
@@ -209,6 +232,13 @@ namespace NucSnip
                 case AnnotationKind.Text: return new Rectangle(a.A.X, a.A.Y, (int)(Math.Max(40, (a.Note ?? "").Length * 8) * unit), (int)(22 * unit));
                 case AnnotationKind.Bubble:
                     var b = BubbleRect(a, unit); return Rectangle.Union(Rectangle.Round(b), new Rectangle(a.A.X - r, a.A.Y - r, 2 * r, 2 * r));
+                case AnnotationKind.Line:
+                case AnnotationKind.PlainArrow:
+                case AnnotationKind.DoubleArrow:
+                case AnnotationKind.Polyline:
+                    var p = LinePath.Flatten(a);
+                    var l = Rectangle.FromLTRB((int)p.Min(q => q.X), (int)p.Min(q => q.Y), (int)p.Max(q => q.X), (int)p.Max(q => q.Y));
+                    l.Inflate(r / 2, r / 2); return l;
                 default: var x = R(a); x.Inflate(r / 2, r / 2); return x;
             }
         }

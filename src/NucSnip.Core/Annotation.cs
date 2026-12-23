@@ -5,15 +5,19 @@ namespace NucSnip.Core
 {
     /// <summary>
     /// Rodzaje adnotacji na zrzucie. Numery trafiają do plików .snip – nowe dopisujemy tylko na końcu.
-    /// Od Rect do DoubleArrow: zwykłe kształty z bocznego paska (bez numeru, napis w środku opcjonalny).
+    /// Od Rect do DoubleArrow oraz Polyline: zwykłe kształty z bocznego paska (bez numeru, napis w środku opcjonalny).
     /// Erase = zamalowane miejsce po wyciętym fragmencie zrzutu, Patch = fragment zrzutu wstawiony w inne miejsce.
     /// </summary>
     public enum AnnotationKind
     {
         Box, Arrow, Step, Bubble, Text, Blur,
         Rect, RoundRect, Ellipse, Diamond, Triangle, Line, PlainArrow, DoubleArrow,
-        Erase, Patch
+        Erase, Patch,
+        Polyline
     }
+
+    /// <summary>Przebieg linii i strzałek: prosty, łamany pod kątem prostym, łukowy (Points = 4 punkty krzywej Béziera).</summary>
+    public enum RouteKind { Straight, Elbow, Curve }
 
     /// <summary>Wypełnienie zamkniętego kształtu.</summary>
     public enum FillMode { None, Light, Solid }
@@ -60,14 +64,30 @@ namespace NucSnip.Core
         /// <summary>Patch: skąd wycięto fragment (lewy górny róg) – do opisu „przeniesiony z … do …”.</summary>
         [DataMember] public Pt From;
 
+        /// <summary>
+        /// Wierzchołki: polilinii albo policzonej w edytorze trasy łącznika (razem z końcami). Puste = prosta A–B.
+        /// </summary>
+        [DataMember(EmitDefaultValue = false)] public List<Pt> Points;
+        [DataMember(EmitDefaultValue = false)] public RouteKind Route;
+        /// <summary>Polilinia zamknięta (np. ogrodzony teren) – można ją wypełnić.</summary>
+        [DataMember(EmitDefaultValue = false)] public bool Closed;
+
+        /// <summary>Id kształtu, do którego coś jest przyczepione (0 = nic).</summary>
+        [DataMember(EmitDefaultValue = false)] public int Id;
+        /// <summary>Id kształtu, którego trzyma się koniec A / B, i jego punkt: 0 góra, 1 prawo, 2 dół, 3 lewo.</summary>
+        [DataMember(EmitDefaultValue = false)] public int GlueA;
+        [DataMember(EmitDefaultValue = false)] public int GlueB;
+        [DataMember(EmitDefaultValue = false)] public int PortA;
+        [DataMember(EmitDefaultValue = false)] public int PortB;
+
         public const int DefaultWidth = 3;
         public int LineWidth => Width > 0 ? Width : DefaultWidth;
 
         /// <summary>Zwykły kształt z bocznego paska (bez numeru).</summary>
-        public bool IsShape => Kind >= AnnotationKind.Rect && Kind <= AnnotationKind.DoubleArrow;
+        public bool IsShape => (Kind >= AnnotationKind.Rect && Kind <= AnnotationKind.DoubleArrow) || Kind == AnnotationKind.Polyline;
         /// <summary>Opisany prostokątem: A = lewy górny róg, B = prawy dolny.</summary>
         public bool IsArea => Kind == AnnotationKind.Box || Kind == AnnotationKind.Blur || Kind == AnnotationKind.Erase
-                              || Kind == AnnotationKind.Patch || (IsShape && !IsLine);
+                              || Kind == AnnotationKind.Patch || (IsShape && !IsLine && Kind != AnnotationKind.Polyline);
         public bool IsLine => Kind == AnnotationKind.Line || Kind == AnnotationKind.PlainArrow || Kind == AnnotationKind.DoubleArrow;
 
         public bool IsNumbered => Kind == AnnotationKind.Box || Kind == AnnotationKind.Arrow
@@ -113,6 +133,7 @@ namespace NucSnip.Core
                 case AnnotationKind.DoubleArrow: return "strzałka w obie strony";
                 case AnnotationKind.Erase: return "wycięte miejsce";
                 case AnnotationKind.Patch: return "fragment";
+                case AnnotationKind.Polyline: return "polilinia";
                 default: return "rozmycie";
             }
         }

@@ -147,6 +147,7 @@ namespace NucSnip
         [DataMember] public int dir;
         [DataMember] public bool dirty;   // przy „step”: uwagi zmienione od wczytania zdjęcia
         [DataMember] public List<Annotation> annotations;
+        [DataMember] public int[] pad;   // dodane białe miejsce wokół zrzutu: lewo, góra, prawo, dół
     }
 #pragma warning restore CS0649
 
@@ -160,7 +161,9 @@ namespace NucSnip
         bool _ready;
         string _pending;
         Settings _settings; Action _save;
-        Bitmap _image; bool _ownsImage; double _dpi; AgentSize.Size _agent;
+        Bitmap _image; bool _ownsImage; double _dpi;
+        Bitmap _base; int[] _pad = new int[4];   // zrzut bez dodanego tła; _image = _base + _pad
+        AgentSize.Size _agent;
         readonly List<string> _parts = new List<string>();
         bool _sideBySide = true;
         List<Annotation> _items = new List<Annotation>();
@@ -248,7 +251,7 @@ namespace NucSnip
         void Reset(Bitmap image, double dpi, string source, Settings settings, Action save)
         {
             _settings = settings; _save = save;
-            _image = image; _ownsImage = false; _dpi = dpi;
+            _image = _base = image; _ownsImage = false; _pad = new int[4]; _dpi = dpi;
             _parts.Clear(); _parts.Add(source ?? ""); _sideBySide = true;
             _items = new List<Annotation>(); _kind = 0; _title = "";
             _files = null; _index = -1; _loader = null; _autosave = null;
@@ -377,6 +380,7 @@ namespace NucSnip
         void TakeState(WebMsg m)
         {
             if (m.annotations != null) _items = m.annotations;
+            Extend(m.pad);
             _kind = m.kind; _title = m.title ?? "";
         }
 
@@ -390,6 +394,7 @@ namespace NucSnip
                 case "agentSmall": _settings.AgentSizeOnClipboard = on; PostTokens(); break;
                 case "colorStatus": _settings.ColorStatus = on; PostTokens(); break;
                 case "compare": _settings.CompareMode = on; break;
+                case "snap": _settings.SnapOff = !on; break;
                 case "labels": _settings.HideLabels = !on; break;
                 case "autostart":
                     try { TrayApp.Autostart = on; } catch (Exception ex) { Post("{\"t\":\"toast\",\"text\":" + Str("Autostart: " + ex.Message) + "}"); }
@@ -404,16 +409,36 @@ namespace NucSnip
             var s = BuildSnip();
             var size = _settings.AgentSizeOnClipboard ? _agent : AgentSize.Target(_image.Width, _image.Height, 1.0, _settings.MaxLongEdge, _settings.MaxPixels);
             int img = AgentSize.Tokens(size.Width, size.Height), txt = AgentSize.TextTokens(Prompt.ForChat(s));
-            Post("{\"t\":\"tokens\",\"img\":" + img + ",\"txt\":" + txt + ",\"total\":" + (img + txt) + "}");
+            Post("{\"t\":\"tokens\",\"img\":" + img + ",\"txt\":" + txt + ",\"total\":" + (img + txt) + ",\"agent\":{\"w\":" + _agent.Width + ",\"h\":" + _agent.Height + "}}");
         }
 
         // ---------- obraz ----------
 
         void SetImage(Bitmap img)
         {
-            if (_ownsImage && _image != null && !ReferenceEquals(img, _image)) _image.Dispose();
-            _image = img; _ownsImage = true;
+            if (!ReferenceEquals(_image, _base)) _image?.Dispose();
+            if (_ownsImage && _base != null && !ReferenceEquals(img, _base)) _base.Dispose();
+            _image = _base = img; _ownsImage = true; _pad = new int[4];
             _agent = AgentSize.Target(img.Width, img.Height, _dpi, _settings.MaxLongEdge, _settings.MaxPixels);
+        }
+
+        /// <summary>Większe tło: białe miejsce wokół zrzutu, sam zrzut bez skalowania. Edytor podaje całość, więc cofanie też tu trafia.</summary>
+        void Extend(int[] pad)
+        {
+            if (pad == null || pad.Length != 4 || pad.SequenceEqual(_pad) || _base == null) return;
+            Bitmap next = _base;
+            if (pad.Any(v => v != 0))
+            {
+                next = new Bitmap(_base.Width + pad[0] + pad[2], _base.Height + pad[1] + pad[3], PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(next))
+                {
+                    g.Clear(Color.White);
+                    g.DrawImage(_base, pad[0], pad[1], _base.Width, _base.Height);
+                }
+            }
+            if (!ReferenceEquals(_image, _base)) _image.Dispose();
+            _image = next; _pad = pad;
+            _agent = AgentSize.Target(next.Width, next.Height, _dpi, _settings.MaxLongEdge, _settings.MaxPixels);
         }
 
         string ImageJson(bool withItems)
@@ -455,7 +480,7 @@ namespace NucSnip
             b.Append(",\"project\":").Append(Str(_settings.ActiveProject ?? ""));
             b.Append(",\"title\":").Append(Str(_title));
             b.Append(",\"settings\":{\"colorStatus\":").Append(Bool(_settings.ColorStatus)).Append(",\"compare\":").Append(Bool(_settings.CompareMode))
-             .Append(",\"labels\":").Append(Bool(!_settings.HideLabels)).Append(",\"autostart\":").Append(Bool(AutostartSafe())).Append(",\"agentSmall\":").Append(Bool(_settings.AgentSizeOnClipboard))
+             .Append(",\"snap\":").Append(Bool(!_settings.SnapOff)).Append(",\"labels\":").Append(Bool(!_settings.HideLabels)).Append(",\"autostart\":").Append(Bool(AutostartSafe())).Append(",\"agentSmall\":").Append(Bool(_settings.AgentSizeOnClipboard))
              .Append(",\"lastColor\":").Append(Str(string.IsNullOrWhiteSpace(_settings.LastColor) ? Palette.Red : _settings.LastColor)).Append('}');
             b.Append(",\"image\":").Append(ImageJson(true));
             b.Append(",\"browse\":").Append(BrowseJson());
@@ -582,8 +607,9 @@ namespace NucSnip
         /// <summary>„using” w programie zwalnia tylko obraz – samo okno zostaje gotowe na następny zrzut.</summary>
         void IDisposable.Dispose()
         {
-            if (_ownsImage) _image?.Dispose();
-            _image = null; _ownsImage = false; _imgBytes = null;
+            if (!ReferenceEquals(_image, _base)) _image?.Dispose();
+            if (_ownsImage) _base?.Dispose();
+            _image = _base = null; _pad = new int[4]; _ownsImage = false; _imgBytes = null;
             _items = new List<Annotation>();
         }
     }

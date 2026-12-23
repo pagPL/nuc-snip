@@ -9,6 +9,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
 - Boczny pasek rysowania (z lewej): prostokąt, zaokrąglony, elipsa, romb, trójkąt, linia, strzałka bez numeru i w obie
   strony (klawisze 1–8), 12 kolorów, grubości 1 / 2 / 3 / 5 / 8, wypełnienie (brak, jasne, pełne). Dwuklik albo F2 – napis
   na kształcie. Kształty nie mają numeru; do tekstu dla AI trafiają tylko te z napisem.
+- Łączniki jak w Visio: proste, łamane i łukowe. Końce strzałek łapią się kształtów i idą za nimi przy przesuwaniu
+  (włącznik z magnesem albo G, zapamiętany). Grot strzałki z numerem też się łapie.
+- Odwracanie strzałki (O): początek zamienia się z grotem.
+- Polilinia (9), np. do wygrodzeń: klik = punkt, dwuklik albo Enter kończy, klik w pierwszy punkt zamyka obszar.
+- Większe tło: „+” na krawędzi obrazu (z Shift – zabierz) albo przycisk na pasku dodaje białe miejsce wokół zrzutu,
+  bez skalowania.
 - Zaznaczanie kilku elementów (V + przeciągnięcie, Shift+klik, Ctrl+A), Ctrl+C / X / V, Ctrl+D powiela, Ctrl + przeciągnięcie
   = kopia. Działa też na ramkach, strzałkach, numerach i dymkach.
 - Wycinek zrzutu (W): zaznaczony kawałek obrazu można przenieść, skopiować albo usunąć – żeby pokazać, jak ma być.

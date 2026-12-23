@@ -621,6 +621,38 @@ public class ShapeTests
     }
 
     [Fact]
+    public void Connector_PathMiddleTrimAndJson()
+    {
+        var a = A(AnnotationKind.PlainArrow, 100, 100, 200, 300); a.Route = RouteKind.Elbow; a.GlueA = 4; a.PortB = 3;
+        a.Points = new List<Pt> { new Pt(100, 100), new Pt(200, 100), new Pt(200, 300) };
+        var m = LinePath.Middle(a); Assert.Equal(200, m.X, 3); Assert.Equal(150, m.Y, 3);
+        TrimPlan.Shift(new[] { a }, 50, 20);
+        Assert.Equal(new Pt(150, 80), a.Points[1]);
+        var back = Json.Read<Annotation>(Json.Write(a));
+        Assert.Equal(a.Points, back.Points); Assert.Equal(4, back.GlueA); Assert.Equal(3, back.PortB); Assert.Equal(RouteKind.Elbow, back.Route);
+        Assert.DoesNotContain("Glue", Json.Write(A(AnnotationKind.Box, 0, 0, 1, 1)));
+    }
+
+    [Fact]
+    public void Polyline_ClosesAndKeepsKindNumber()
+    {
+        var a = A(AnnotationKind.Polyline, 0, 0, 100, 100, "wygrodzenie"); a.Closed = true;
+        a.Points = new List<Pt> { new Pt(0, 0), new Pt(100, 0), new Pt(100, 100) };
+        Assert.Equal(16, (int)a.Kind); Assert.True(a.IsShape); Assert.False(a.IsArea);
+        Assert.Equal(4, LinePath.Flatten(a).Count);
+        Assert.Equal(new[] { "• (polilinia, lewa góra) wygrodzenie" }, Prompt.NoteLines(S(a)));
+    }
+
+    [Fact]
+    public void Curve_StartsAndEndsAtEnds()
+    {
+        var a = A(AnnotationKind.Line, 0, 0, 90, 60); a.Route = RouteKind.Curve;
+        a.Points = new List<Pt> { new Pt(0, 0), new Pt(50, 0), new Pt(40, 60), new Pt(90, 60) };
+        var p = LinePath.Flatten(a); Assert.Equal(25, p.Count); Assert.Equal(90, p[24].X, 3);
+        var m = LinePath.Middle(a); Assert.Equal(45, m.X, 3); Assert.Equal(30, m.Y, 3);
+    }
+
+    [Fact]
     public void Reshape_LineEndsAndShapeCorners()
     {
         Assert.Equal(Move.Grip.B, Move.Pick(A(AnnotationKind.Line, 0, 0, 100, 100), new Pt(98, 99), 8));
