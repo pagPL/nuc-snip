@@ -570,6 +570,64 @@ public class GroupTests
     }
 }
 
+public class ShapeTests
+{
+    static Snip S(params Annotation[] a) => new Snip { Width = 900, Height = 900, Annotations = a.ToList() };
+    static Annotation A(AnnotationKind k, int x, int y, int x2, int y2, string note = "") => new Annotation { Kind = k, A = new Pt(x, y), B = new Pt(x2, y2), Note = note };
+
+    [Fact]
+    public void KindNumbers_AreStable()   // numery są w plikach .snip i w editor.html
+    {
+        Assert.Equal(5, (int)AnnotationKind.Blur);
+        Assert.Equal(6, (int)AnnotationKind.Rect);
+        Assert.Equal(13, (int)AnnotationKind.DoubleArrow);
+        Assert.Equal(15, (int)AnnotationKind.Patch);
+    }
+
+    [Fact]
+    public void Shapes_NoNumber_OnlyLabelledOnesCostTokens()
+    {
+        var s = S(A(AnnotationKind.Rect, 0, 0, 100, 100), A(AnnotationKind.Box, 0, 0, 100, 100, "popraw"), A(AnnotationKind.Diamond, 700, 700, 800, 800, "Nowy krok"));
+        Assert.Equal(new[] { "1. (ramka, lewa góra) popraw", "• (romb, prawy dół) Nowy krok" }, Prompt.NoteLines(s));
+    }
+
+    [Fact]
+    public void MovedCopiedDeletedFragments_Described()
+    {
+        var moved = A(AnnotationKind.Patch, 700, 700, 800, 800); moved.From = new Pt(10, 10);
+        var copied = A(AnnotationKind.Patch, 400, 400, 500, 500); copied.From = new Pt(600, 10);
+        var s = S(A(AnnotationKind.Erase, 10, 10, 110, 110), moved, copied, A(AnnotationKind.Erase, 10, 700, 50, 750));
+        Assert.Equal(new[] { "• (przeniesiony fragment zrzutu) lewa góra ➜ prawy dół", "• (wstawiony fragment zrzutu) środek", "• (usunięty fragment zrzutu) lewy dół" }, Prompt.NoteLines(s));
+    }
+
+    [Fact]
+    public void SmallMove_SaysDirection()
+    {
+        var moved = A(AnnotationKind.Patch, 90, 14, 140, 64); moved.From = new Pt(10, 10);
+        Assert.Equal(new[] { "• (przeniesiony fragment zrzutu) lewa góra, w prawo" }, Prompt.NoteLines(S(A(AnnotationKind.Erase, 10, 10, 60, 60), moved)));
+    }
+
+    [Fact]
+    public void Trim_ShiftsPatchOrigin_AndOldFilesGetDefaultWidth()
+    {
+        var p = A(AnnotationKind.Patch, 200, 200, 250, 250); p.From = new Pt(100, 120); p.Data = "AAAA";
+        TrimPlan.Shift(new[] { p }, 50, 60);
+        Assert.Equal(new Pt(50, 60), p.From);
+        var back = Json.Read<Snip>(Json.Write(S(p))).Annotations[0];
+        Assert.Equal("AAAA", back.Data); Assert.Equal(new Pt(50, 60), back.From);
+        var old = Json.Read<Annotation>("{\"Kind\":0,\"A\":{\"X\":1,\"Y\":2},\"B\":{\"X\":3,\"Y\":4},\"Color\":\"#E5262B\",\"Note\":\"\",\"Number\":1}");
+        Assert.Equal(3, old.LineWidth); Assert.Equal(FillMode.None, old.Fill);
+        Assert.DoesNotContain("Data", Json.Write(old));
+    }
+
+    [Fact]
+    public void Reshape_LineEndsAndShapeCorners()
+    {
+        Assert.Equal(Move.Grip.B, Move.Pick(A(AnnotationKind.Line, 0, 0, 100, 100), new Pt(98, 99), 8));
+        Assert.Equal(Move.Grip.TopRight, Move.Pick(A(AnnotationKind.Ellipse, 0, 0, 100, 100), new Pt(99, 1), 8));
+    }
+}
+
 public class RecentTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "nucsnip-recent-" + Guid.NewGuid().ToString("N"));

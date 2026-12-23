@@ -121,7 +121,10 @@ namespace NucSnip.Core
             string idx = Path.Combine(folder, Round.IndexFile);
             if (!File.Exists(idx)) return; // zwykły folder zrzutów – nic do prowadzenia
             var r = LoadRound(folder) ?? new Round();
-            r.Snips.Add(snip);
+            // do indeksu rundy bez pikseli przenoszonych fragmentów – te są w .snip przy zrzucie
+            var copy = Json.Read<Snip>(Json.Write(snip));
+            foreach (var a in copy.Annotations) a.Data = null;
+            r.Snips.Add(copy);
             Json.Save(idx, r);
         }
 

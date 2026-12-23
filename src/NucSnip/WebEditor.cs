@@ -269,7 +269,7 @@ namespace NucSnip
             if (_settings.EditorMaximized) { Bounds = wa; WindowState = FormWindowState.Maximized; return; }
             double s = Math.Max(1.0, Native.ScaleAt(Cursor.Position));
             var frame = SizeFromClientSize(new Size(100, 100)) - new Size(100, 100);   // ramka i belka tytułu
-            int w = imgW + (int)((380 + 44 + 2) * s) + frame.Width;
+            int w = imgW + (int)((380 + 92 + 44 + 2) * s) + frame.Width;
             int h = imgH + (int)((54 + 38 + 44) * s) + frame.Height;
             w = Math.Min(wa.Width, Math.Max((int)(1000 * s), w));
             h = Math.Min(wa.Height, Math.Max((int)(700 * s), h));
@@ -517,7 +517,7 @@ namespace NucSnip
         public void Append(Bitmap second, string source)
         {
             var first = _image;
-            int viewW = Math.Max(200, ClientSize.Width - (int)(380 * DeviceDpi / 96.0)), viewH = Math.Max(200, ClientSize.Height - (int)(92 * DeviceDpi / 96.0));
+            int viewW = Math.Max(200, ClientSize.Width - (int)((380 + 92) * DeviceDpi / 96.0)), viewH = Math.Max(200, ClientSize.Height - (int)(92 * DeviceDpi / 96.0));
             var p = Compose.Place(first.Width, first.Height, second.Width, second.Height, viewW, viewH);
             var combined = new Bitmap(p.Width, p.Height, PixelFormat.Format32bppArgb);
             using (var g = Graphics.FromImage(combined))

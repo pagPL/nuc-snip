@@ -34,13 +34,16 @@ namespace NucSnip
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             Numbering.Renumber(items);
             // rozmycie najpierw, żeby nic go nie przykryło
-            foreach (var a in items) if (a.Kind == AnnotationKind.Blur) Blur(g, source, R(a), unit);
+            // (i zmiany samego zrzutu: wycięte miejsca i przeniesione fragmenty – kolejno, jak w edytorze)
+            using (var layers = Layers(source, items, unit))
+                if (layers != null) g.DrawImage(layers, 0, 0, layers.Width, layers.Height);
+                else foreach (var a in items) if (a.Kind == AnnotationKind.Blur) Blur(g, source, R(a), unit);
             for (int i = 0; i < items.Count; i++)
             {
                 var a = items[i];
-                if (a.Kind == AnnotationKind.Blur) continue;
                 var col = C(a.Color);
-                float w = (float)(3 * unit);
+                float w = (float)(a.LineWidth * unit);
+                if (a.IsShape) Shape(g, a, col, w, unit);
                 switch (a.Kind)
                 {
                     case AnnotationKind.Box:
@@ -50,7 +53,8 @@ namespace NucSnip
                     case AnnotationKind.Arrow:
                         using (var pen = new Pen(col, w))
                         {
-                            pen.CustomEndCap = new AdjustableArrowCap(4, 4, true);
+                            float cap = (float)(HeadLength(a) * unit) / w;
+                            pen.CustomEndCap = new AdjustableArrowCap(cap, cap, true);
                             g.DrawLine(pen, a.A.X, a.A.Y, a.B.X, a.B.Y);
                         }
                         Badge(g, a.Number, new PointF(a.A.X, a.A.Y), col, unit);
@@ -70,6 +74,125 @@ namespace NucSnip
                     {
                         var r = Bounds(a, unit); r.Inflate(4, 4); g.DrawRectangle(pen, r);
                     }
+            }
+        }
+
+        /// <summary>
+        /// Zrzut po wycięciach, przeniesieniach i rozmyciach, w kolejności rysowania; null, gdy fragmentów nikt nie ruszał.
+        /// Rozmycie bierze piksele z tego, co już przeniesiono – przesunięte hasło pod rozmyciem nie wyjdzie na wierzch.
+        /// </summary>
+        static Bitmap Layers(Bitmap source, IList<Annotation> items, double unit)
+        {
+            bool any = false;
+            foreach (var a in items) any |= a.Kind == AnnotationKind.Erase || a.Kind == AnnotationKind.Patch;
+            if (!any) return null;
+            var bmp = new Bitmap(source.Width, source.Height, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.DrawImage(source, 0, 0, source.Width, source.Height);
+                foreach (var a in items)
+                    if (a.Kind == AnnotationKind.Erase) using (var b = new SolidBrush(C(a.Color))) g.FillRectangle(b, R(a));
+                    else if (a.Kind == AnnotationKind.Patch) Patch(g, a);
+                    else if (a.Kind == AnnotationKind.Blur) { g.Flush(); using (var now = (Bitmap)bmp.Clone()) Blur(g, now, R(a), unit); }
+            }
+            return bmp;
+        }
+
+        static void Patch(Graphics g, Annotation a)
+        {
+            var r = R(a);
+            if (string.IsNullOrEmpty(a.Data) || r.Width < 1 || r.Height < 1) return;
+            try
+            {
+                using (var ms = new System.IO.MemoryStream(Convert.FromBase64String(a.Data)))
+                using (var img = new Bitmap(ms))
+                using (var attr = new ImageAttributes())
+                {
+                    attr.SetWrapMode(WrapMode.TileFlipXY);   // bez półprzezroczystej obwódki przy zmianie rozmiaru
+                    var state = g.Save();
+                    g.InterpolationMode = img.Width == r.Width && img.Height == r.Height ? InterpolationMode.NearestNeighbor : InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = PixelOffsetMode.Half;
+                    g.DrawImage(img, r, 0, 0, img.Width, img.Height, GraphicsUnit.Pixel, attr);
+                    g.Restore(state);
+                }
+            }
+            catch (Exception ex) when (ex is FormatException || ex is ArgumentException) { /* uszkodzony zapis – reszta zrzutu i tak się rysuje */ }
+        }
+
+        /// <summary>Długość grotu w punktach: przy grubości 3 jak dotąd 12, cienkie linie nie gubią grotu.</summary>
+        static double HeadLength(Annotation a) => 6 + 2 * a.LineWidth;
+
+        static void Shape(Graphics g, Annotation a, Color col, float w, double unit)
+        {
+            using (var pen = new Pen(col, w) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (var fill = new SolidBrush(a.Fill == NucSnip.Core.FillMode.Light ? Color.FromArgb(56, col) : col))
+            {
+                if (a.IsLine)
+                {
+                    PointF p = new PointF(a.A.X, a.A.Y), q = new PointF(a.B.X, a.B.Y);
+                    float len = (float)Math.Max(1, Math.Sqrt((q.X - p.X) * (q.X - p.X) + (q.Y - p.Y) * (q.Y - p.Y)));
+                    float ux = (q.X - p.X) / len, uy = (q.Y - p.Y) / len, head = (float)(HeadLength(a) * unit);
+                    PointF start = p, end = q;
+                    if (a.Kind != AnnotationKind.Line) end = Head(g, fill, q, ux, uy, head);
+                    if (a.Kind == AnnotationKind.DoubleArrow) start = Head(g, fill, p, -ux, -uy, head);
+                    g.DrawLine(pen, start, end);
+                }
+                else
+                {
+                    var r = R(a);
+                    using (var path = Outline(a.Kind, r, (float)(10 * unit)))
+                    {
+                        if (a.Fill != NucSnip.Core.FillMode.None) g.FillPath(fill, path);
+                        g.DrawPath(pen, path);
+                    }
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(a.Note)) ShapeText(g, a, col, unit);
+        }
+
+        /// <summary>Grot w punkcie tip; zwraca miejsce, gdzie kończy się linia.</summary>
+        static PointF Head(Graphics g, Brush b, PointF tip, float ux, float uy, float head)
+        {
+            float x = tip.X - ux * head, y = tip.Y - uy * head, h = head / 2;
+            g.FillPolygon(b, new[] { tip, new PointF(x - uy * h, y + ux * h), new PointF(x + uy * h, y - ux * h) });
+            return new PointF(x, y);
+        }
+
+        static GraphicsPath Outline(AnnotationKind k, Rectangle r, float radius)
+        {
+            float cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f;
+            var p = new GraphicsPath();
+            switch (k)
+            {
+                case AnnotationKind.Ellipse: p.AddEllipse(r); return p;
+                case AnnotationKind.Diamond: p.AddPolygon(new[] { new PointF(cx, r.Top), new PointF(r.Right, cy), new PointF(cx, r.Bottom), new PointF(r.Left, cy) }); return p;
+                case AnnotationKind.Triangle: p.AddPolygon(new[] { new PointF(cx, r.Top), new PointF(r.Right, r.Bottom), new PointF(r.Left, r.Bottom) }); return p;
+                case AnnotationKind.RoundRect:
+                    float rad = Math.Min(radius, Math.Min(r.Width, r.Height) / 2f);
+                    if (rad >= 1) { p.Dispose(); return Rounded(r, rad); }
+                    break;
+            }
+            p.AddRectangle(r); return p;
+        }
+
+        /// <summary>Napis na środku kształtu (jak w Visio); bez pełnego wypełnienia – na jasnym tle, żeby był czytelny na zrzucie.</summary>
+        static void ShapeText(Graphics g, Annotation a, Color col, double unit)
+        {
+            var r = R(a);
+            float cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f;
+            if (a.Kind == AnnotationKind.Triangle) cy += r.Height / 6f;
+            double share = a.Kind == AnnotationKind.Diamond || a.Kind == AnnotationKind.Triangle ? 0.55 : a.Kind == AnnotationKind.Ellipse ? 0.75 : 0.92;
+            int max = (int)Math.Max(60 * unit, a.IsLine ? 200 * unit : r.Width * share);
+            bool solid = a.Fill == NucSnip.Core.FillMode.Solid && !a.IsLine;
+            using (var f = F(unit * 1.2))
+            using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+            {
+                string text = a.Note.Trim();
+                var size = g.MeasureString(text, f, max, sf);
+                var box = new RectangleF(cx - size.Width / 2 - 1, cy - size.Height / 2 - 1, size.Width + 2, size.Height + 2);
+                if (!solid) using (var b = new SolidBrush(Color.FromArgb(215, 255, 255, 255))) g.FillRectangle(b, box);
+                bool dark = col.R * 0.299 + col.G * 0.587 + col.B * 0.114 < 150;
+                using (var b = new SolidBrush(solid && dark ? Color.White : Color.FromArgb(17, 17, 17))) g.DrawString(text, f, b, box, sf);
             }
         }
 
@@ -109,10 +232,13 @@ namespace NucSnip
             float r = (float)(11 * unit);
             var rect = new RectangleF(c.X - r, c.Y - r, 2 * r, 2 * r);
             using (var b = new SolidBrush(col)) g.FillEllipse(b, rect);
-            using (var p = new Pen(Color.White, (float)(1.5 * unit))) g.DrawEllipse(p, rect);
+            // biały kolor: numer i obwódka ciemne, żeby było je widać
+            var ink = col.R * 0.299 + col.G * 0.587 + col.B * 0.114 > 215 ? Color.FromArgb(17, 17, 17) : Color.White;
+            using (var p = new Pen(ink, (float)(1.5 * unit))) g.DrawEllipse(p, rect);
             using (var f = F(unit * 1.15))
+            using (var tb = new SolidBrush(ink))
             using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-                g.DrawString(n.ToString(), f, Brushes.White, rect, sf);
+                g.DrawString(n.ToString(), f, tb, rect, sf);
         }
 
         static void Label(Graphics g, string text, PointF at, Color col, double unit)

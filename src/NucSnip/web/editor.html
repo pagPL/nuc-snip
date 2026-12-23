@@ -14,8 +14,8 @@
 html, body { margin: 0; height: 100%; overflow: hidden; }
 body {
   font: 14px/1.35 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--side);
-  display: grid; grid-template-columns: 1fr minmax(320px, 380px); grid-template-rows: 54px 1fr 38px;
-  grid-template-areas: "top top" "canvas side" "bottom side"; user-select: none;
+  display: grid; grid-template-columns: 92px minmax(0, 1fr) minmax(320px, 380px); grid-template-rows: 54px minmax(0, 1fr) 38px;
+  grid-template-areas: "top top top" "rail canvas side" "bottom bottom side"; user-select: none;
 }
 button { font: inherit; color: inherit; }
 kbd {
@@ -47,6 +47,38 @@ kbd {
 #browse.show { display: flex; }
 body.compact .lbl, body.compact .tb kbd { display: none; }
 body.compact .tb { padding: 0 9px; }
+
+/* ---------- boczny pasek rysowania ---------- */
+#rail {
+  grid-area: rail; background: var(--bar); color: #e9eaec; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 6px 8px 10px;
+  border-right: 1px solid rgba(255,255,255,.08); border-top: 1px solid rgba(255,255,255,.08);
+}
+#rail::-webkit-scrollbar { display: none; }
+#rail h4 { margin: 9px 0 4px; font-size: 11px; font-weight: 600; color: rgba(255,255,255,.62); text-align: center; }
+#rail h4:first-child { margin-top: 0; }
+#rail .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+#rail .g3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3px; }
+.rb {
+  height: 31px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #e9eaec; cursor: pointer;
+  display: grid; place-items: center; transition: background .12s, color .12s;
+}
+.rb svg { width: 19px; height: 19px; }
+.rb:hover { background: var(--bar-hover); color: #fff; }
+.rb.on { background: var(--accent); color: var(--accent-text); }
+.rb:disabled { opacity: .32; cursor: default; background: transparent; }
+.rc { width: 24px; height: 24px; margin: 1px auto; padding: 0; border-radius: 7px; border: 1.5px solid rgba(255,255,255,.28); cursor: pointer; }
+.rc:hover { transform: scale(1.1); }
+.rc.on { border-color: #fff; box-shadow: 0 0 0 2.5px rgba(255,255,255,.35); }
+.rw { width: 100%; height: 20px; display: flex; align-items: center; gap: 7px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: #e9eaec; cursor: pointer; font-size: 11px; }
+.rw i { flex: 1; border-radius: 4px; background: currentColor; }
+.rw b { width: 8px; font-weight: 600; text-align: right; }
+.rw:hover { background: var(--bar-hover); }
+.rw.on { background: var(--accent); color: var(--accent-text); }
+body.nolabels #rail h4 { height: 1px; margin: 7px 6px; background: rgba(255,255,255,.14); font-size: 0; }
+/* niskie okno: ciaśniej, żeby wszystko było widać bez przewijania */
+@media (max-height: 760px) {
+  #rail { padding: 3px 8px 4px; } #rail h4 { margin: 5px 0 2px; font-size: 10.5px; } .rb { height: 26px; } .rc { width: 21px; height: 21px; margin: 0 auto; } .rw { height: 17px; }
+}
 
 /* ---------- obraz ---------- */
 #stage { grid-area: canvas; background: var(--canvas); position: relative; overflow: auto; outline: none; }
@@ -177,6 +209,8 @@ body.nolabels .grid2 .btn span small { display: none; }
   <div id="tools"></div>
 </header>
 
+<nav id="rail"></nav>
+
 <main id="stage" tabindex="0"><div class="wrap"><canvas id="cv"></canvas></div><div id="zoom"></div></main>
 
 <footer id="bottom">
@@ -222,10 +256,21 @@ const host = (window.chrome && chrome.webview) ? chrome.webview : null;
 function send(m) { if (host) host.postMessage(m); else console.log("->", JSON.stringify(m).slice(0, 200)); }
 
 // ================= stan =================
-const K = { Box: 0, Arrow: 1, Step: 2, Bubble: 3, Text: 4, Blur: 5 };
-const KIND_LABEL = ["ramka", "strzałka", "znacznik", "dymek", "tekst", "rozmycie"];
+const K = { Box: 0, Arrow: 1, Step: 2, Bubble: 3, Text: 4, Blur: 5,
+  Rect: 6, RoundRect: 7, Ellipse: 8, Diamond: 9, Triangle: 10, Line: 11, PlainArrow: 12, DoubleArrow: 13, Erase: 14, Patch: 15 };   // jak AnnotationKind w C#
+const KIND_LABEL = ["ramka", "strzałka", "znacznik", "dymek", "tekst", "rozmycie", "prostokąt", "zaokrąglony prostokąt", "elipsa", "romb", "trójkąt",
+  "linia", "strzałka bez numeru", "strzałka w obie strony", "wycięte miejsce", "fragment"];
+const isShape = k => k >= K.Rect && k <= K.DoubleArrow;                    // zwykły kształt z bocznego paska, bez numeru
+const isLine = k => k === K.Line || k === K.PlainArrow || k === K.DoubleArrow;
+const isArea = k => k === K.Box || k === K.Blur || k === K.Erase || k === K.Patch || (isShape(k) && !isLine(k));   // opisany prostokątem A–B
+const isLayer = k => k === K.Blur || k === K.Erase || k === K.Patch;       // zmienia sam zrzut, leży pod znacznikami
+const hasWidth = k => k === K.Box || k === K.Arrow || isShape(k);
+const WIDTHS = [1, 2, 3, 5, 8], FILLS = ["bez wypełnienia", "jasne wypełnienie", "pełne wypełnienie"];
+const lw = a => a.Width > 0 ? a.Width : 3;
 const S = {
-  items: [], sel: -1, tool: K.Box, move: false, color: "#E5262B", undo: [], redo: [],
+  items: [], sel: -1, multi: null, tool: K.Box, move: false,
+  cut: false, area: null, clip: null, edit: null,     // wycinanie: tryb, zaznaczony obszar zrzutu, schowek edytora, kształt z edytowanym napisem
+  width: 3, fill: 0, color: "#E5262B", undo: [], redo: [],
   img: null, w: 1, h: 1, unit: 1, zoom: 1, fit: true,
   palette: [], settings: { colorStatus: true, compare: true, labels: true, agentSmall: true },
   agent: { w: 1, h: 1 }, kinds: [], kind: 0, projects: [], project: "",
@@ -234,7 +279,23 @@ const $ = id => document.getElementById(id);
 const cv = $("cv"), ctx = cv.getContext("2d"), stage = $("stage");
 
 const ICON = {
-  move: '<path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>',
+  select: '<path d="M5 3l14 8-6 1.6L10 19z"/>',
+  area: '<path d="M4 8V5a1 1 0 0 1 1-1h3M11 4h3M17 4h2a1 1 0 0 1 1 1v3M20 11v3M4 11v3M4 17v2a1 1 0 0 0 1 1h3M11 20h3M20 17v2a1 1 0 0 1-1 1h-2"/>',
+  rect: '<rect x="3" y="5" width="18" height="14"/>',
+  round: '<rect x="3" y="5" width="18" height="14" rx="5"/>',
+  ellipse: '<ellipse cx="12" cy="12" rx="9" ry="7"/>',
+  diamond: '<path d="M12 3l9 9-9 9-9-9z"/>',
+  triangle: '<path d="M12 4l9 16H3z"/>',
+  line: '<path d="M4 20 20 4"/>',
+  plain: '<path d="M3 12h17M14 6l6 6-6 6"/>',
+  double: '<path d="M3 12h18M8 7l-5 5 5 5M16 7l5 5-5 5"/>',
+  fill0: '<rect x="4" y="4" width="16" height="16" rx="2"/>',
+  fill1: '<rect x="4" y="4" width="16" height="16" rx="2" fill="currentColor" fill-opacity=".3"/>',
+  fill2: '<rect x="4" y="4" width="16" height="16" rx="2" fill="currentColor"/>',
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+  paste: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M12 9v7M9 13l3 3 3-3"/>',
+  dup: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a1 1 0 0 1 1-1h11M14.5 11.5v6M11.5 14.5h6"/>',
+  del: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
   box: '<rect x="3" y="5" width="18" height="14" rx="2"/>',
   arrow: '<path d="M5 19 19 5"/><path d="M9 5h10v10"/>',
   step: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M10 9.5l2-1.5"/>',
@@ -249,7 +310,6 @@ const svg = n => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 
 // ================= pasek narzędzi =================
 const TOOLS = [
-  { id: "move", label: "Przesuń", key: "V", tip: "Złap znacznik i przeciągnij; za rogi i końce zmieniasz kształt. Prawy przycisk przesuwa zawsze." },
   { id: "box", k: K.Box, label: "Ramka", key: "R", tip: "Przeciągnij wokół miejsca. Shift = kwadrat." },
   { id: "arrow", k: K.Arrow, label: "Strzałka", key: "A", tip: "Zacznij na wskazanym punkcie, puść tam, gdzie ma stać numer. Puść na numerze innej strzałki – jeden numer, wiele wskazań." },
   { id: "step", k: K.Step, label: "Numer", key: "N", tip: "Kliknij – kolejny numer." },
@@ -257,6 +317,56 @@ const TOOLS = [
   { id: "text", k: K.Text, label: "Tekst", key: "T", tip: "Kliknij i wpisz krótki napis." },
   { id: "blur", k: K.Blur, label: "Rozmyj", key: "M", tip: "Zasłoń hasła i dane osobowe." },
 ];
+// boczny pasek: zaznaczanie i zwykłe kształty (bez numeru) – na górze zostają same uwagi
+const PICK_TIP = "Kliknij, żeby zaznaczyć; przeciągnij po pustym miejscu, żeby zaznaczyć kilka; Shift+klik dokłada. Przeciągnij, żeby przesunąć, z Ctrl – kopia";
+const CUT_TIP = "Zaznacz kawałek zrzutu, potem przeciągnij go w nowe miejsce; z Ctrl – kopia. Delete usuwa, Ctrl+X / C / V też działa";
+const SHAPES = [
+  { k: K.Rect, icon: "rect", label: "Prostokąt" }, { k: K.RoundRect, icon: "round", label: "Zaokrąglony" },
+  { k: K.Ellipse, icon: "ellipse", label: "Elipsa" }, { k: K.Diamond, icon: "diamond", label: "Romb" },
+  { k: K.Triangle, icon: "triangle", label: "Trójkąt" }, { k: K.Line, icon: "line", label: "Linia" },
+  { k: K.PlainArrow, icon: "plain", label: "Strzałka bez numeru" }, { k: K.DoubleArrow, icon: "double", label: "Strzałka w obie strony" },
+].map((x, i) => ({ ...x, key: String(i + 1), tip: (isLine(x.k) ? "Przeciągnij od początku do końca. Shift = co 45°" : "Przeciągnij po skosie. Shift = równe boki") + ". Dwuklik – napis" }));
+/** Kolory z paska statusów + kilka zwykłych, do rysowania. */
+const MORE_COLORS = [["#F2B705", "żółty"], ["#7B3FE4", "fioletowy"], ["#0E9AA7", "turkusowy"], ["#E0439B", "różowy"], ["#8B5A2B", "brązowy"], ["#8A8F98", "szary"], ["#FFFFFF", "biały"]];
+function buildRail() {
+  const rail = $("rail"); rail.innerHTML = "";
+  const head = t => { const h = document.createElement("h4"); h.textContent = t; rail.appendChild(h); };
+  const grid = c => { const g = document.createElement("div"); g.className = c; rail.appendChild(g); return g; };
+  const btn = (g, cls, html, title, fn, data) => {
+    const b = document.createElement("button"); b.className = cls; b.innerHTML = html; b.title = title; b.setAttribute("aria-label", title.split(" (")[0]);
+    Object.assign(b.dataset, data || {}); b.onclick = () => { fn(); stage.focus(); }; g.appendChild(b); return b;
+  };
+  head("Zaznacz"); let g = grid("g2");
+  btn(g, "rb", svg("select"), "Zaznacz i przesuń (V) – " + PICK_TIP, setMove, { rail: "select" });
+  btn(g, "rb", svg("area"), "Wycinek zrzutu (W) – " + CUT_TIP, setCut, { rail: "area" });
+  head("Kształty"); g = grid("g2");
+  for (const x of SHAPES) btn(g, "rb", svg(x.icon), x.label + " (" + x.key + ") – " + x.tip, () => setTool(x.k), { shape: x.k });
+  head("Kolor"); g = grid("g3");
+  for (const [hex, name] of S.palette.map(p => [p.hex, p.name]).concat(MORE_COLORS)) btn(g, "rc", "", name, () => recolor(hex), { hex }).style.background = hex;
+  head("Grubość"); g = grid("widths");
+  for (const w of WIDTHS) btn(g, "rw", '<i style="height:' + w + 'px"></i><b>' + w + '</b>', "Grubość linii " + w + (w === 3 ? " (zwykła)" : ""), () => setWidth(w), { w });
+  head("Wypełnienie"); g = grid("g3");
+  FILLS.forEach((f, i) => btn(g, "rb", svg("fill" + i), f[0].toUpperCase() + f.slice(1), () => setFill(i), { fill: i }));
+  head("Edycja"); g = grid("g3");
+  btn(g, "rb", svg("trim"), "Wytnij (Ctrl+X)", cutSel, { op: "cut" });
+  btn(g, "rb", svg("copy"), "Kopiuj (Ctrl+C)", copySel, { op: "copy" });
+  btn(g, "rb", svg("paste"), "Wklej (Ctrl+V)", paste, { op: "paste" });
+  btn(g, "rb", svg("dup"), "Powiel (Ctrl+D)", duplicate, { op: "dup" });
+  btn(g, "rb", svg("del"), "Usuń (Delete)", deleteSel, { op: "del" });
+  refreshRail();
+}
+/** Pasek pokazuje ustawienia zaznaczonego kształtu, a bez zaznaczenia – tego, co zaraz narysujesz. */
+function refreshRail() {
+  const a = S.items[S.sel], any = !!S.area || selected().length > 0;
+  const w = a && hasWidth(a.Kind) ? lw(a) : S.width, f = a && isShape(a.Kind) && !isLine(a.Kind) ? a.Fill || 0 : S.fill;
+  const on = (q, t) => document.querySelectorAll("#rail " + q).forEach(b => b.classList.toggle("on", t(b)));
+  on("[data-rail]", b => b.dataset.rail === "area" ? S.cut : S.move);
+  on("[data-shape]", b => !S.move && !S.cut && +b.dataset.shape === S.tool);
+  on("[data-hex]", b => b.dataset.hex.toUpperCase() === (a && !isLayer(a.Kind) ? a.Color : S.color).toUpperCase());
+  on("[data-w]", b => +b.dataset.w === w);
+  on("[data-fill]", b => +b.dataset.fill === f);
+  document.querySelectorAll("#rail [data-op]").forEach(b => b.disabled = b.dataset.op === "paste" ? !S.clip : !any);
+}
 function buildToolbar() {
   const t = $("tools"); t.innerHTML = "";
   const g = document.createElement("div"); g.className = "group";
@@ -264,7 +374,7 @@ function buildToolbar() {
     const b = document.createElement("button"); b.className = "tb"; b.dataset.tool = x.id;
     b.title = x.label + " (" + x.key + ") – " + x.tip;
     b.innerHTML = svg(x.id) + '<span class="lbl">' + x.label + '</span><kbd>' + x.key + '</kbd>';
-    b.onclick = () => x.id === "move" ? setMove() : setTool(x.k);
+    b.onclick = () => setTool(x.k);
     g.appendChild(b);
   }
   t.appendChild(g);
@@ -284,28 +394,37 @@ function buildToolbar() {
   act("trim", "Przytnij", "P", "Przytnij do uwag (P) – zostaje obszar wokół znaczników, mniej tokenów", trim);
   act("undo", "", "Ctrl+Z", "Cofnij (Ctrl+Z)", undo);
   act("redo", "", "Ctrl+Y", "Ponów (Ctrl+Y)", redo);
+  buildRail();
   refreshToolbar();
 }
 function refreshToolbar() {
   document.querySelectorAll(".tb[data-tool]").forEach(b => {
     const x = TOOLS.find(t => t.id === b.dataset.tool);
-    b.classList.toggle("on", x.id === "move" ? S.move : (!S.move && x.k === S.tool));
+    b.classList.toggle("on", !S.move && !S.cut && x.k === S.tool);
   });
   document.querySelectorAll(".swatch").forEach(b => b.classList.toggle("on", b.dataset.hex.toUpperCase() === S.color.toUpperCase()));
   cv.style.cursor = S.move ? "default" : "crosshair";
   hint();
 }
-function setTool(k) { S.tool = k; S.move = false; refreshToolbar(); }
-function setMove() { S.move = true; refreshToolbar(); }
+function setMode(move, cut) { S.move = move; S.cut = cut; if (S.area) { S.area = null; render(); } refreshToolbar(); }
+function setTool(k) { S.tool = k; setMode(false, false); }
+function setMove() { setMode(true, false); }
+function setCut() { select(-1); setMode(false, true); render(); }
 
 // ================= podpowiedzi =================
 function hint() {
   let t;
-  const a = S.items[S.sel];
-  if (a) t = "<b>Zaznaczone: " + KIND_LABEL[a.Kind] + (a.Number ? " " + a.Number : "") + "</b> · <kbd>Alt+R</kbd><kbd>O</kbd><kbd>G</kbd> kolor / status · prawy przycisk – przesuń · <kbd>Delete</kbd> usuń";
-  else if (S.move) t = "<b>Przesuń:</b> złap znacznik i przeciągnij · za rogi i końce zmieniasz kształt";
+  const a = S.items[S.sel], many = selected().length;
+  refreshRail();
+  if (S.area) t = "<b>Zaznaczony kawałek zrzutu:</b> przeciągnij – przenieś · <kbd>Ctrl</kbd> + przeciągnij – kopia · <kbd>Delete</kbd> usuń · <kbd>Esc</kbd> odznacz";
+  else if (S.cut) t = "<b>Wycinek:</b> " + CUT_TIP;
+  else if (many > 1) t = "<b>Zaznaczone: " + many + "</b> · przeciągnij – przesuń · <kbd>Ctrl</kbd> + przeciągnij – kopia · <kbd>Delete</kbd> usuń";
+  else if (a && isShape(a.Kind)) t = "<b>Zaznaczone: " + KIND_LABEL[a.Kind] + "</b> · kolor, grubość i wypełnienie z boku · dwuklik albo <kbd>F2</kbd> – napis · <kbd>Delete</kbd> usuń";
+  else if (a && isLayer(a.Kind)) t = "<b>Zaznaczone: " + KIND_LABEL[a.Kind] + "</b> · <kbd>V</kbd> i przeciągnij – przesuń · <kbd>Delete</kbd> usuń";
+  else if (a) t = "<b>Zaznaczone: " + KIND_LABEL[a.Kind] + (a.Number ? " " + a.Number : "") + "</b> · <kbd>Alt+R</kbd><kbd>O</kbd><kbd>G</kbd> kolor / status · prawy przycisk – przesuń · <kbd>Delete</kbd> usuń";
+  else if (S.move) t = "<b>Zaznacz:</b> " + PICK_TIP;
   else {
-    const x = TOOLS.find(x => x.k === S.tool);
+    const x = TOOLS.concat(SHAPES).find(x => x.k === S.tool);
     t = "<b>" + x.label + ":</b> " + x.tip.replace(/\.$/, "") + " · <kbd>Enter</kbd> kopiuj do AI";
   }
   if (document.activeElement && document.activeElement.tagName === "TEXTAREA") t = "<b>Opis:</b> <kbd>Enter</kbd> gotowe · drugi <kbd>Enter</kbd> kopiuj do AI";
@@ -333,6 +452,9 @@ function linkTarget(p) {
   for (let i = S.items.length - 1; i >= 0; i--) { const a = S.items[i]; if ((a.Kind === K.Arrow || a.Kind === K.Step) && Math.hypot(a.A.X - p.X, a.A.Y - p.Y) <= r) return i; }
   return -1;
 }
+/** Zaznaczone indeksy. S.sel jest ostatnio wskazany; S.multi obowiązuje tylko razem z nim. */
+function selected() { return S.multi && S.multi.sel === S.sel && S.sel >= 0 ? S.multi.list : S.items[S.sel] ? [S.sel] : []; }
+function select(i, list) { S.sel = i; S.multi = list && list.length > 1 ? { sel: i, list } : null; }
 /** Usuwa jeden znacznik; gdy był pierwszy w grupie, uwaga przechodzi na następny z tym numerem. */
 function removeItem(i) {
   const a = S.items[i], rest = groupOf(a).filter(x => x !== a);
@@ -357,11 +479,13 @@ function bubbleRect(a) {
   return { x: a.B.X - w / 2, y: a.B.Y - h / 2, w, h, lines, lh, pad };
 }
 function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+/** Biały kolor: numer i obwódka ciemne, żeby było je widać. */
+const pale = hex => { const c = parseInt(hex.slice(1), 16); return (c >> 16) * 0.299 + (c >> 8 & 255) * 0.587 + (c & 255) * 0.114 > 215; };
 function badge(n, x, y, col) {
   if (n <= 0) return; const u = S.unit, r = 11 * u;
   ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = col; ctx.fill();
-  ctx.lineWidth = 1.5 * u; ctx.strokeStyle = "#fff"; ctx.stroke();
-  ctx.fillStyle = "#fff"; ctx.font = F(u * 1.15, 11, true); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.lineWidth = 1.5 * u; ctx.strokeStyle = pale(col) ? "#111" : "#fff"; ctx.stroke();
+  ctx.fillStyle = pale(col) ? "#111" : "#fff"; ctx.font = F(u * 1.15, 11, true); ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillText(String(n), x, y + 0.5 * u); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
 }
 function outsideCorner(r) {
@@ -370,22 +494,102 @@ function outsideCorner(r) {
   if (x < rad) x = r.x + off; if (y < rad) y = r.y + off;
   return [Math.min(x, S.w - rad), Math.min(y, S.h - rad)];
 }
-function drawBlur(r) {
+function drawBlur(ctx, src, r) {
   const u = S.unit; const x = Math.max(0, r.x), y = Math.max(0, r.y), w = Math.min(S.w, r.x + r.w) - x, h = Math.min(S.h, r.y + r.h) - y;
   if (w < 2 || h < 2) return;
   const cell = Math.max(6, 10 * u), sw = Math.max(1, Math.floor(w / cell)), sh = Math.max(1, Math.floor(h / cell));
   const tmp = drawBlur.c || (drawBlur.c = document.createElement("canvas")); tmp.width = sw; tmp.height = sh;
-  const t = tmp.getContext("2d"); t.imageSmoothingEnabled = true; t.drawImage(S.img, x, y, w, h, 0, 0, sw, sh);
+  const t = tmp.getContext("2d"); t.imageSmoothingEnabled = true; t.drawImage(src, x, y, w, h, 0, 0, sw, sh);
   ctx.imageSmoothingEnabled = false; ctx.drawImage(tmp, 0, 0, sw, sh, x, y, w, h); ctx.imageSmoothingEnabled = true;
 }
+
+// ---------- fragmenty zrzutu ----------
+const patches = new Map();   // PNG (base64) ➜ obraz gotowy do rysowania
+function patchImage(data) {
+  let im = patches.get(data);
+  if (!im) { im = new Image(); im.onload = () => render(); im.src = "data:image/png;base64," + data; patches.set(data, im); }
+  return im instanceof HTMLCanvasElement || (im.complete && im.naturalWidth) ? im : null;
+}
+/** Zrzut po wycięciach, przeniesieniach i rozmyciach, w kolejności rysowania. Rozmycie działa też na przeniesione piksele. */
+function drawLayers(c, items) {
+  c.drawImage(S.img, 0, 0);
+  for (const a of items) {
+    const r = R(a);
+    if (a.Kind === K.Blur) drawBlur(c, c.canvas, r);
+    else if (a.Kind === K.Erase) { c.fillStyle = a.Color; c.fillRect(r.x, r.y, r.w, r.h); }
+    else if (a.Kind === K.Patch) { const im = patchImage(a.Data); if (im) { c.imageSmoothingQuality = "high"; c.drawImage(im, r.x, r.y, r.w, r.h); } }
+  }
+}
+/** Piksele zaznaczonego obszaru tak, jak je widać (bez numerów i kształtów) + kolor tła dookoła do zamalowania dziury. */
+function grab(r) {
+  const c = document.createElement("canvas"); c.width = S.w; c.height = S.h;
+  const g = c.getContext("2d", { willReadFrequently: true }); drawLayers(g, S.items);
+  const out = document.createElement("canvas"); out.width = r.w; out.height = r.h; out.getContext("2d").drawImage(c, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+  const data = out.toDataURL("image/png").split(",")[1]; patches.set(data, out);
+  return { data, color: around(g, r) };
+}
+/** Najczęstszy kolor tuż przy krawędzi obszaru (z zewnątrz; przy brzegu zrzutu – od środka). */
+function around(g, r) {
+  const n = {}; let best = "#ffffff", top = 0;
+  const strip = (x, y, w, h) => {
+    x = Math.max(0, Math.min(S.w - w, x)); y = Math.max(0, Math.min(S.h - h, y));
+    const d = g.getImageData(x, y, w, h).data;
+    for (let i = 0; i < d.length; i += 4) {
+      const hex = "#" + ((1 << 24) + (d[i] << 16) + (d[i + 1] << 8) + d[i + 2]).toString(16).slice(1);
+      if ((n[hex] = (n[hex] || 0) + 1) > top) { top = n[hex]; best = hex; }
+    }
+  };
+  strip(r.x, r.y - 2, r.w, 1); strip(r.x, r.y + r.h + 1, r.w, 1); strip(r.x - 2, r.y, 1, r.h); strip(r.x + r.w + 1, r.y, 1, r.h);
+  return best;
+}
+const item = (kind, x, y, w, h, more) => ({ Kind: kind, A: { X: x, Y: y }, B: { X: x + w, Y: y + h }, Color: S.color, Note: "", Number: 0, ...more });
+
+// ---------- zwykłe kształty ----------
+const headLen = a => (6 + 2 * lw(a)) * S.unit;
+function arrowHead(tip, ux, uy, h) {
+  const x = tip.X - ux * h, y = tip.Y - uy * h, q = h / 2;
+  ctx.beginPath(); ctx.moveTo(tip.X, tip.Y); ctx.lineTo(x - uy * q, y + ux * q); ctx.lineTo(x + uy * q, y - ux * q); ctx.closePath(); ctx.fill();
+  return { X: x, Y: y };
+}
+function drawShape(a) {
+  const r = R(a), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  ctx.fillStyle = a.Color;
+  if (isLine(a.Kind)) {
+    const len = Math.hypot(a.B.X - a.A.X, a.B.Y - a.A.Y) || 1, ux = (a.B.X - a.A.X) / len, uy = (a.B.Y - a.A.Y) / len, h = headLen(a);
+    const e = a.Kind === K.Line ? a.B : arrowHead(a.B, ux, uy, h), s = a.Kind === K.DoubleArrow ? arrowHead(a.A, -ux, -uy, h) : a.A;
+    ctx.beginPath(); ctx.moveTo(s.X, s.Y); ctx.lineTo(e.X, e.Y); ctx.stroke();
+  } else {
+    ctx.beginPath();
+    if (a.Kind === K.Ellipse) ctx.ellipse(cx, cy, r.w / 2, r.h / 2, 0, 0, 7);
+    else if (a.Kind === K.Diamond) { ctx.moveTo(cx, r.y); ctx.lineTo(r.x + r.w, cy); ctx.lineTo(cx, r.y + r.h); ctx.lineTo(r.x, cy); ctx.closePath(); }
+    else if (a.Kind === K.Triangle) { ctx.moveTo(cx, r.y); ctx.lineTo(r.x + r.w, r.y + r.h); ctx.lineTo(r.x, r.y + r.h); ctx.closePath(); }
+    else ctx.roundRect(r.x, r.y, r.w, r.h, a.Kind === K.RoundRect ? Math.min(10 * S.unit, r.w / 2, r.h / 2) : 0);
+    if (a.Fill) { ctx.globalAlpha = a.Fill === 1 ? 56 / 255 : 1; ctx.fill(); ctx.globalAlpha = 1; }
+    ctx.stroke();
+  }
+  if (a.Note && a.Note.trim() || a === S.edit) shapeText(a, r, cx, cy);
+}
+/** Napis na środku; bez pełnego wypełnienia na jasnym tle, żeby był czytelny na zrzucie. */
+function shapeText(a, r, cx, cy) {
+  const u = S.unit, line = isLine(a.Kind), solid = a.Fill === 2 && !line, lh = 17 * u;
+  if (a.Kind === K.Triangle) cy += r.h / 6;
+  const share = a.Kind === K.Diamond || a.Kind === K.Triangle ? 0.55 : a.Kind === K.Ellipse ? 0.75 : 0.92;
+  ctx.font = F(u * 1.2, 11, true);
+  const lines = wrap((a.Note || "").trim() || "…", Math.max(60 * u, line ? 200 * u : r.w * share)), h = lines.length * lh;
+  if (!solid) { const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 6 * u; ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.fillRect(cx - w / 2, cy - h / 2 - u, w, h + 2 * u); }
+  const c = parseInt(a.Color.slice(1), 16), dark = (c >> 16) * 0.299 + (c >> 8 & 255) * 0.587 + (c & 255) * 0.114 < 150;
+  ctx.fillStyle = solid && dark ? "#fff" : "#111"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  lines.forEach((l, i) => ctx.fillText(l, cx, cy - h / 2 + (i + 0.5) * lh)); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+}
 function drawItem(a) {
-  const u = S.unit, col = a.Color, w = 3 * u;
+  const u = S.unit, col = a.Color, w = lw(a) * u;
   ctx.lineWidth = w; ctx.strokeStyle = col; ctx.lineJoin = "round"; ctx.lineCap = "round";
+  if (isShape(a.Kind)) return drawShape(a);
   switch (a.Kind) {
     case K.Box: { const r = R(a); ctx.strokeRect(r.x, r.y, r.w, r.h); const [bx, by] = outsideCorner(r); badge(a.Number, bx, by, col); break; }
     case K.Arrow: {
       const dx = a.B.X - a.A.X, dy = a.B.Y - a.A.Y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
-      const head = 4 * w, hw = 2 * w; const bx = a.B.X - ux * head, by = a.B.Y - uy * head;
+      const head = headLen(a), hw = head / 2; const bx = a.B.X - ux * head, by = a.B.Y - uy * head;
       ctx.beginPath(); ctx.moveTo(a.A.X, a.A.Y); ctx.lineTo(bx, by); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(a.B.X, a.B.Y); ctx.lineTo(bx - uy * hw, by + ux * hw); ctx.lineTo(bx + uy * hw, by - ux * hw); ctx.closePath(); ctx.fillStyle = col; ctx.fill();
       badge(a.Number, a.A.X, a.A.Y, col); break;
@@ -420,31 +624,38 @@ function bounds(a) {
   }
 }
 function grips(a) {
-  if (a.Kind === K.Arrow) return [["A", a.A], ["B", a.B]];
+  if (a.Kind === K.Arrow || isLine(a.Kind)) return [["A", a.A], ["B", a.B]];
   if (a.Kind === K.Bubble) return [["A", a.A]];
-  if (a.Kind === K.Box || a.Kind === K.Blur) { const r = R(a); return [["TL", { X: r.x, Y: r.y }], ["TR", { X: r.x + r.w, Y: r.y }], ["BL", { X: r.x, Y: r.y + r.h }], ["BR", { X: r.x + r.w, Y: r.y + r.h }]]; }
+  if (isArea(a.Kind)) { const r = R(a); return [["TL", { X: r.x, Y: r.y }], ["TR", { X: r.x + r.w, Y: r.y }], ["BL", { X: r.x, Y: r.y + r.h }], ["BR", { X: r.x + r.w, Y: r.y + r.h }]]; }
   return [];
 }
-let draft = null;
+let draft = null, band = null;   // band: przeciągany prostokąt zaznaczenia
 function render() {
   if (!S.img) return;
   numberItems();
   if (draft) draft.Number = draft.link >= 0 && S.items[draft.link] ? S.items[draft.link].Number   // dołączana do istniejącego numeru
     : NUMBERED.includes(draft.Kind) ? Math.max(0, ...S.items.map(a => a.Number)) + 1 : 0;  // numer od razu, już w trakcie rysowania
-  ctx.clearRect(0, 0, S.w, S.h); ctx.drawImage(S.img, 0, 0);
+  ctx.clearRect(0, 0, S.w, S.h);
   const all = draft ? S.items.concat([draft]) : S.items;
-  for (const a of all) if (a.Kind === K.Blur) drawBlur(R(a));
+  drawLayers(ctx, all);
   for (const a of all) if (a.Kind === K.Blur && a === draft) { const r = R(a); ctx.setLineDash([6 * S.unit, 4 * S.unit]); ctx.lineWidth = 1.5 * S.unit; ctx.strokeStyle = "#fff"; ctx.strokeRect(r.x, r.y, r.w, r.h); ctx.setLineDash([]); }
   for (const a of all) drawItem(a);
   for (const a of all) if (a.Group > 0 || a.link >= 0) if (a.Kind === K.Arrow || a.Kind === K.Step) badge(a.Number, a.A.X, a.A.Y, a.Color);   // wspólny numer na wierzchu
   if (draft && draft.link >= 0) { const u = S.unit; ctx.beginPath(); ctx.arc(draft.A.X, draft.A.Y, 15 * u, 0, 7); ctx.lineWidth = 2 * u; ctx.strokeStyle = "rgba(0,120,255,.9)"; ctx.stroke(); }
-  const s = S.items[S.sel];
-  if (s) {
+  if (S.area || band) {
+    const r = band || S.area, u = S.unit;
+    ctx.lineWidth = 1.5 * u; ctx.strokeStyle = "#fff"; ctx.strokeRect(r.x, r.y, r.w, r.h);
+    ctx.setLineDash([5 * u, 4 * u]); ctx.strokeStyle = "rgb(0,120,255)"; ctx.strokeRect(r.x, r.y, r.w, r.h); ctx.setLineDash([]);
+    if (band && S.move) { ctx.fillStyle = "rgba(0,120,255,.1)"; ctx.fillRect(r.x, r.y, r.w, r.h); }
+  }
+  const sel = selected();
+  for (const i of sel) {
+    const s = S.items[i]; if (!s) continue;
     const b = bounds(s), u = S.unit, pad = 5 * u;
     ctx.setLineDash([5 * u, 4 * u]); ctx.lineWidth = 1.5 * u; ctx.strokeStyle = "rgba(0,120,255,.85)";
     ctx.strokeRect(b.x - pad, b.y - pad, b.w + 2 * pad, b.h + 2 * pad); ctx.setLineDash([]);
     // uchwyty: małe kwadraciki; początek strzałki ma numer – sam numer jest uchwytem, więc go nie zasłaniamy
-    for (const [g, p] of grips(s)) {
+    if (sel.length === 1) for (const [g, p] of grips(s)) {
       if (s.Kind === K.Arrow && g === "A") continue;
       const q = 4 * u; ctx.fillStyle = "#fff"; ctx.fillRect(p.X - q, p.Y - q, 2 * q, 2 * q);
       ctx.lineWidth = 1.5 * u; ctx.strokeStyle = "rgb(0,120,255)"; ctx.strokeRect(p.X - q, p.Y - q, 2 * q, 2 * q);
@@ -465,6 +676,7 @@ function hitLevel(a, p) {
   const u = S.unit, tol = 8 * u, badgeR = 13 * u;
   const nearGrip = grips(a).some(([, q]) => Math.hypot(q.X - p.X, q.Y - p.Y) <= 9 * u);
   if (nearGrip) return 2;
+  if (isShape(a.Kind)) return hitShape(a, p, Math.max(tol, lw(a) * u / 2 + 3 * u));
   switch (a.Kind) {
     case K.Arrow: return segDist(p, a.A, a.B) <= tol || Math.hypot(p.X - a.A.X, p.Y - a.A.Y) <= badgeR ? 2 : 0;
     case K.Step: return Math.hypot(p.X - a.A.X, p.Y - a.A.Y) <= badgeR ? 2 : 0;
@@ -479,20 +691,31 @@ function hitLevel(a, p) {
     default: return inRect(p, R(a), 0) ? 1 : 0;   // rozmycie
   }
 }
-/** Zaznaczony znacznik ma pierwszeństwo; potem trafienie w kształt (wierzchni pierwszy), na końcu wnętrze ramki. */
+function hitShape(a, p, tol) {
+  if (isLine(a.Kind)) return segDist(p, a.A, a.B) <= tol ? 2 : 0;
+  const r = R(a), rx = r.w / 2 || 1, ry = r.h / 2 || 1, dx = Math.abs(p.X - r.x - rx) / rx, dy = Math.abs(p.Y - r.y - ry) / ry, m = Math.min(rx, ry);
+  let edge, inside;   // edge: odległość od krawędzi w pikselach
+  if (a.Kind === K.Ellipse || a.Kind === K.Diamond) { const d = a.Kind === K.Ellipse ? Math.hypot(dx, dy) : dx + dy; edge = Math.abs(d - 1) * m; inside = d <= 1; }
+  else if (a.Kind === K.Triangle) {
+    const t = { X: r.x + rx, Y: r.y }, l = { X: r.x, Y: r.y + r.h }, q = { X: r.x + r.w, Y: r.y + r.h };
+    edge = Math.min(segDist(p, t, l), segDist(p, t, q), segDist(p, l, q)); inside = dy <= 1 && dx <= (p.Y - r.y) / (r.h || 1);
+  } else { inside = dx <= 1 && dy <= 1; edge = inside ? Math.min((1 - dx) * rx, (1 - dy) * ry) : inRect(p, r, tol) ? 0 : Infinity; }
+  return edge <= tol || (inside && a.Fill) ? 2 : inside ? 1 : 0;
+}
+/** Zaznaczony znacznik ma pierwszeństwo; potem trafienie w kształt (wierzchni pierwszy), na końcu wnętrze – najmniejsze, bo duża ramka obejmuje inne. */
 function hitTest(p) {
   if (S.sel >= 0 && S.items[S.sel] && hitLevel(S.items[S.sel], p) > 0) return S.sel;
-  let inner = -1;
+  let inner = -1, size = Infinity;
   for (let i = S.items.length - 1; i >= 0; i--) {
     const h = hitLevel(S.items[i], p);
     if (h === 2) return i;
-    if (h === 1 && inner < 0) inner = i;
+    if (h === 1) { const r = R(S.items[i]); if (r.w * r.h < size) { inner = i; size = r.w * r.h; } }
   }
   return inner;
 }
-function pickGrip(a, p) { const rad = 9 * S.unit; for (const [g, q] of grips(a)) if (Math.hypot(q.X - p.X, q.Y - p.Y) <= rad) return g; if (a.Kind === K.Box || a.Kind === K.Blur) { const r = R(a), inY = p.Y > r.y && p.Y < r.y + r.h, inX = p.X > r.x && p.X < r.x + r.w; if (inY && Math.abs(p.X - r.x) <= rad) return "L"; if (inY && Math.abs(p.X - r.x - r.w) <= rad) return "R"; if (inX && Math.abs(p.Y - r.y) <= rad) return "T"; if (inX && Math.abs(p.Y - r.y - r.h) <= rad) return "Bo"; } return "W"; }
+function pickGrip(a, p) { const rad = 9 * S.unit; for (const [g, q] of grips(a)) if (Math.hypot(q.X - p.X, q.Y - p.Y) <= rad) return g; if (isArea(a.Kind)) { const r = R(a), inY = p.Y > r.y && p.Y < r.y + r.h, inX = p.X > r.x && p.X < r.x + r.w; if (inY && Math.abs(p.X - r.x) <= rad) return "L"; if (inY && Math.abs(p.X - r.x - r.w) <= rad) return "R"; if (inX && Math.abs(p.Y - r.y) <= rad) return "T"; if (inX && Math.abs(p.Y - r.y - r.h) <= rad) return "Bo"; } return "W"; }
 const CURSOR = { A: "crosshair", B: "crosshair", TL: "nwse-resize", BR: "nwse-resize", TR: "nesw-resize", BL: "nesw-resize", L: "ew-resize", R: "ew-resize", T: "ns-resize", Bo: "ns-resize", W: "move" };
-function normalize(a) { if (a.Kind !== K.Box && a.Kind !== K.Blur) return; const r = R(a); a.A = { X: r.x, Y: r.y }; a.B = { X: r.x + r.w, Y: r.y + r.h }; }
+function normalize(a) { if (!isArea(a.Kind)) return; const r = R(a); a.A = { X: r.x, Y: r.y }; a.B = { X: r.x + r.w, Y: r.y + r.h }; }
 function applyGrip(a, g, dx, dy) {
   normalize(a); let ax = a.A.X, ay = a.A.Y, bx = a.B.X, by = a.B.Y;
   if (a.Kind === K.Bubble) { if (g === "A") { ax += dx; ay += dy; } else { ax += dx; ay += dy; bx += dx; by += dy; } }
@@ -509,24 +732,65 @@ function constrain(a, b, arrow) {
   const ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4), len = Math.hypot(dx, dy);
   return { X: a.X + Math.round(Math.cos(ang) * len), Y: a.Y + Math.round(Math.sin(ang) * len) };
 }
-let drag = null; // {i, grip, last, moved} albo {start}
+let drag = null; // {i, grip, last, moved, many, copy} albo {start}
+const box = (a, b) => ({ x: Math.min(a.X, b.X), y: Math.min(a.Y, b.Y), w: Math.abs(a.X - b.X), h: Math.abs(a.Y - b.Y) });
+const inImage = p => ({ X: Math.max(0, Math.min(S.w, p.X)), Y: Math.max(0, Math.min(S.h, p.Y)) });
+const inside = (r, o) => r.x >= o.x && r.y >= o.y && r.x + r.w <= o.x + o.w && r.y + r.h <= o.y + o.h;
+/** Wycinek ruszył: fragment staje się osobnym elementem (oryginał zamalowany tłem, chyba że to kopia). */
+function liftArea(copy) {
+  const r = S.area, g = grab(r); S.area = null;
+  if (!copy) S.items.push(item(K.Erase, r.x, r.y, r.w, r.h, { Color: g.color }));
+  S.items.push(item(K.Patch, r.x, r.y, r.w, r.h, { Data: g.data, From: { X: r.x, Y: r.y } }));
+  select(S.items.length - 1);
+}
 cv.addEventListener("contextmenu", e => e.preventDefault());
 cv.addEventListener("pointerdown", e => {
   stage.focus(); const p = toImg(e); cv.setPointerCapture(e.pointerId);
+  if (S.cut && e.button === 0) {
+    if (S.area && inRect(p, S.area, 0)) drag = { lift: true, copy: e.ctrlKey, last: p };
+    else { S.area = null; select(-1); drag = { band: inImage(p) }; }
+    render(); hint(); syncNoteSel(); return;
+  }
   if (e.button === 2 || S.move) {
-    const i = hitTest(p); S.sel = i;
-    if (i >= 0) drag = { i, grip: pickGrip(S.items[i], p), last: p, moved: false };
+    const i = hitTest(p), was = selected();
+    if (i < 0) {
+      if (!e.shiftKey) select(-1);
+      if (S.move && e.button === 0) drag = { band: p, keep: e.shiftKey ? was : [] };
+    } else if (e.shiftKey && S.move) {                             // Shift+klik: dołóż albo odejmij
+      const list = was.includes(i) ? was.filter(x => x !== i) : was.concat(i);
+      select(list.length ? list[list.length - 1] : -1, list);
+    } else {
+      const many = was.length > 1 && was.includes(i);
+      select(i, many ? was : null);
+      drag = { i, grip: many || e.ctrlKey ? "W" : pickGrip(S.items[i], p), last: p, moved: false, many, copy: e.ctrlKey };
+    }
     render(); hint(); syncNoteSel(); return;
   }
   if (e.button !== 0) return;
   draft = { Kind: S.tool, A: p, B: p, Color: S.color, Note: "", Number: 0 };
+  if (hasWidth(S.tool)) draft.Width = S.width;
+  if (isShape(S.tool) && !isLine(S.tool)) draft.Fill = S.fill;
   if (S.tool === K.Bubble) draft.B = { X: p.X + Math.round(90 * S.unit), Y: p.Y - Math.round(50 * S.unit) };
   drag = { start: p }; render();
 });
 cv.addEventListener("pointermove", e => {
   const p = toImg(e);
+  if (drag && drag.band) { band = box(drag.band, S.cut ? inImage(p) : p); render(); return; }
+  if (drag && drag.lift) {
+    if (Math.hypot(p.X - drag.last.X, p.Y - drag.last.Y) < 3 * S.unit) return;
+    snapshot(); liftArea(drag.copy); drag = { i: S.sel, grip: "W", last: drag.last, moved: true, lifted: true };
+  }
   if (drag && drag.i !== undefined) {
-    if (!drag.moved) { snapshot(); drag.moved = true; }
+    if (!drag.moved) {
+      if (drag.copy && Math.hypot(p.X - drag.last.X, p.Y - drag.last.Y) < 3 * S.unit) return;
+      snapshot(); drag.moved = true;
+      if (drag.copy) { addCopies(selected().map(i => S.items[i])); drag.i = S.sel; drag.many = true; }
+    }
+    if (drag.many) {
+      const all = new Set(selected().flatMap(i => groupOf(S.items[i])));
+      for (const m of all) applyGrip(m, "W", p.X - drag.last.X, p.Y - drag.last.Y);
+      drag.last = p; render(); return;
+    }
     const a = S.items[drag.i], dx = p.X - drag.last.X, dy = p.Y - drag.last.Y;
     if (a.Group > 0 && (drag.grip === "A" || drag.grip === "W")) {
       // numer grupy: przesuwamy go we wszystkich strzałkach naraz; złapana linia – całą grupę
@@ -536,12 +800,14 @@ cv.addEventListener("pointermove", e => {
     drag.last = p; render(); return;
   }
   if (!drag && (S.move || e.buttons === 0)) {
+    if (S.cut) cv.style.cursor = S.area && inRect(p, S.area, 0) ? (e.ctrlKey ? "copy" : "move") : "crosshair";
     if (S.move) { const i = hitTest(p); cv.style.cursor = i >= 0 ? CURSOR[pickGrip(S.items[i], p)] : "default"; }
     return;
   }
   if (!draft) return;
   const st = drag.start; let q = p;
   if (draft.Kind === K.Step || draft.Kind === K.Text) draft.A = q;
+  else if (isLine(draft.Kind)) draft.B = e.shiftKey ? constrain(st, q, true) : q;
   else if (draft.Kind === K.Bubble) { if (Math.hypot(q.X - st.X, q.Y - st.Y) > 8) { if (e.shiftKey) q = constrain(st, q, true); draft.B = q; } }
   else if (draft.Kind === K.Arrow) {
     if (e.shiftKey) q = constrain(st, q, true); draft.B = st; draft.A = q;
@@ -552,7 +818,22 @@ cv.addEventListener("pointermove", e => {
   render();
 });
 cv.addEventListener("pointerup", e => {
-  if (drag && drag.i !== undefined) { normalize(S.items[drag.i]); drag = null; render(); changed(false); return; }
+  if (drag && drag.band) {
+    const r = band, d = drag; band = null; drag = null;
+    if (r && S.cut) S.area = r.w >= 4 && r.h >= 4 ? r : null;
+    else if (r) {
+      const list = d.keep.concat(S.items.map((a, i) => i).filter(i => !d.keep.includes(i) && inside(bounds(S.items[i]), r)));
+      select(list.length ? list[list.length - 1] : -1, list);
+    }
+    render(); hint(); syncNoteSel(); return;
+  }
+  if (drag && drag.lift) { drag = null; return; }
+  if (drag && drag.i !== undefined) {
+    const d = drag; drag = null; normalize(S.items[d.i]);
+    if (d.lifted) setMove();                                       // dalej można go od razu poprawić
+    const keep = S.multi; render(); if (d.moved) changed(false);
+    S.multi = keep; render(); hint(); return;
+  }
   drag = null; if (!draft) return;
   const d = draft; draft = null; const r = R(d);
   const point = d.Kind === K.Step || d.Kind === K.Text || d.Kind === K.Bubble;
@@ -564,9 +845,72 @@ cv.addEventListener("pointerup", e => {
     if (!(t.Group > 0)) t.Group = Math.max(0, ...S.items.map(a => a.Group || 0)) + 1;
     d.Group = t.Group; d.Color = t.Color;
   }
-  S.items.push(d); S.sel = S.items.length - 1;
-  render(); changed(true); focusNote(headOf(S.sel));
+  S.items.push(d); select(S.items.length - 1);
+  render(); changed(true); if (NUMBERED.includes(d.Kind) || d.Kind === K.Text) focusNote(headOf(S.sel)); else stage.focus();
 });
+cv.addEventListener("dblclick", e => { const i = hitTest(toImg(e)); if (i >= 0) editText(i); });
+/** Napis na kształcie wpisuje się w polu po prawej, jak uwagi. */
+function editText(i) {
+  const a = S.items[i]; if (!a || isLayer(a.Kind)) return;
+  select(i); S.edit = isShape(a.Kind) ? a : null; rebuildNotes(); render(); hint(); focusNote(headOf(i));
+}
+
+// ================= wycinanie, kopiowanie, wklejanie =================
+/** Kopie elementów na wierzch; strzałki ze wspólnym numerem dostają własną, nową grupę. */
+function addCopies(list, dx, dy) {
+  const from = S.items.length, groups = {};
+  let next = Math.max(0, ...S.items.map(a => a.Group || 0));
+  for (const src of list) {
+    const a = cloneItem(src);
+    if (a.Group > 0) {
+      const size = list.filter(x => x.Group === src.Group).length;
+      a.Group = size > 1 ? groups[src.Group] || (groups[src.Group] = ++next) : 0;
+    }
+    applyGrip(a, "W", dx || 0, dy || 0); S.items.push(a);
+  }
+  const added = S.items.map((a, i) => i).slice(from);
+  select(added[added.length - 1], added);
+}
+function finishEdit() { const m = S.multi; render(); changed(true); S.multi = m; render(); hint(); syncNoteSel(); }
+/** Schowek edytora: kształty i znaczniki albo kawałek zrzutu (działa też między zdjęciami w przeglądaniu). */
+function copySel() {
+  if (S.area) { const r = S.area, g = grab(r); S.clip = { items: [item(K.Patch, r.x, r.y, r.w, r.h, { Data: g.data, From: { X: r.x, Y: r.y } })], n: 0 }; toast("Skopiowano kawałek zrzutu · Ctrl+V wkleja"); }
+  else {
+    const list = selected().slice().sort((a, b) => a - b).map(i => S.items[i]); if (!list.length) return false;
+    // uwaga wspólnego numeru jest przy pierwszej strzałce – zabieramy ją z kopią
+    S.clip = { items: list.map((a, i) => { const c = cloneItem(a); if (a.Group > 0 && list.findIndex(x => x.Group === a.Group) === i) c.Note = S.items[headOf(S.items.indexOf(a))].Note; return c; }), n: 0 };
+    toast(list.length > 1 ? "Skopiowano: " + list.length + " · Ctrl+V wkleja" : "Skopiowano · Ctrl+V wkleja");
+  }
+  hint(); return true;
+}
+function cutSel() { if (copySel()) deleteSel(); }
+function paste() {
+  if (!S.clip) return;
+  snapshot(); S.area = null; S.clip.n++;
+  // każde wklejenie trochę dalej, ale zawsze w obrębie zrzutu
+  const b = S.clip.items.map(a => R(isArea(a.Kind) || isLine(a.Kind) || a.Kind === K.Arrow || a.Kind === K.Bubble ? a : { A: a.A, B: a.A }));
+  const x = Math.min(...b.map(r => r.x)), y = Math.min(...b.map(r => r.y)), x2 = Math.max(...b.map(r => r.x + r.w)), y2 = Math.max(...b.map(r => r.y + r.h));
+  const step = 16 * S.unit * S.clip.n, fit = (lo, hi, max) => Math.round(hi + step <= max ? step : lo - step >= 0 ? -step : Math.max(-lo, Math.min(0, max - hi)));
+  addCopies(S.clip.items, fit(x, x2, S.w), fit(y, y2, S.h)); setMove(); finishEdit();
+}
+function duplicate() {
+  const old = S.clip; if (!copySel()) return;
+  paste(); S.clip = old; refreshRail(); toast("Powielono");
+}
+function deleteSel() {
+  if (S.area) { const r = S.area, g = grab(r); snapshot(); S.items.push(item(K.Erase, r.x, r.y, r.w, r.h, { Color: g.color })); S.area = null; select(-1); render(); changed(true); return; }
+  const list = selected(); if (!list.length) return;
+  snapshot(); for (const i of list.slice().sort((a, b) => b - a)) removeItem(i);
+  select(-1); render(); changed(true);
+}
+function setWidth(w) { S.width = w; restyle(a => hasWidth(a.Kind) && lw(a) !== w, a => a.Width = w); }
+function setFill(f) { S.fill = f; restyle(a => isShape(a.Kind) && !isLine(a.Kind) && (a.Fill || 0) !== f, a => a.Fill = f); }
+/** Zmiana wyglądu zaznaczonych (jeden krok cofania); bez zaznaczenia zmienia tylko następny rysunek. */
+function restyle(need, apply) {
+  const list = selected().map(i => S.items[i]).filter(need);
+  if (list.length) { snapshot(); list.forEach(apply); render(); changed(false, true); }
+  refreshToolbar();
+}
 stage.addEventListener("wheel", e => {
   if (!e.ctrlKey) return; e.preventDefault();
   S.fit = false; setZoom(S.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
@@ -591,16 +935,17 @@ function statusOf(hex) { const p = S.palette.find(p => p.hex.toUpperCase() === (
 function rebuildNotes() {
   numberItems(); const box = $("notes"); box.innerHTML = "";
   S.items.forEach((a, i) => {
-    if (a.Kind === K.Blur || headOf(i) !== i) return;
+    if (isLayer(a.Kind) || headOf(i) !== i) return;
+    if (isShape(a.Kind) && !(a.Note && a.Note.trim()) && a !== S.edit) return;   // kształt bez napisu nie zaśmieca listy
     const many = groupOf(a).length;
-    const st = S.settings.colorStatus && statusOf(a.Color);
+    const st = S.settings.colorStatus && a.Number > 0 && statusOf(a.Color);
     const el = document.createElement("div"); el.className = "note" + (i === S.sel ? " sel" : ""); el.dataset.i = i;
-    el.innerHTML = '<div class="num"></div><div class="body"><div class="meta"></div><textarea rows="1" placeholder="Co poprawić? (pełne zdanie)"></textarea></div><button class="del" title="Usuń">×</button>';
-    const num = el.querySelector(".num"); num.style.background = a.Color; num.textContent = a.Number || "•";
-    const meta = el.querySelector(".meta"); meta.style.color = a.Color; meta.textContent = (st ? st + " · " : "") + KIND_LABEL[a.Kind] + (many > 1 ? " · " + many + " wskazania" : "");
+    el.innerHTML = '<div class="num"></div><div class="body"><div class="meta"></div><textarea rows="1" placeholder="' + (isShape(a.Kind) ? "Napis na kształcie" : "Co poprawić? (pełne zdanie)") + '"></textarea></div><button class="del" title="Usuń">×</button>';
+    const num = el.querySelector(".num"); num.style.background = a.Color; if (pale(a.Color)) { num.style.color = "#111"; num.style.boxShadow = "inset 0 0 0 1.5px #111"; } num.textContent = a.Number || "•";
+    const meta = el.querySelector(".meta"); meta.style.color = pale(a.Color) ? "" : a.Color; meta.textContent = (st ? st + " · " : "") + KIND_LABEL[a.Kind] + (many > 1 ? " · " + many + " wskazania" : "");
     const inp = el.querySelector("textarea"); inp.value = a.Note || ""; inp.dataset.i = i; requestAnimationFrame(() => grow(inp));
-    inp.oninput = () => { grow(inp); a.Note = inp.value; if (a.Kind === K.Bubble || a.Kind === K.Text) render(); changed(false, true); };
-    inp.onfocus = () => { S.sel = i; render(); hint(); syncNoteSel(); requestAnimationFrame(() => el.scrollIntoView({ block: "nearest" })); };
+    inp.oninput = () => { grow(inp); a.Note = inp.value; if (a.Kind === K.Bubble || a.Kind === K.Text || isShape(a.Kind)) render(); changed(false, true); };
+    inp.onfocus = () => { select(i); render(); hint(); syncNoteSel(); requestAnimationFrame(() => el.scrollIntoView({ block: "nearest" })); };
     inp.onblur = () => hint();
     el.querySelector(".del").onclick = () => { snapshot(); const g = groupOf(a); S.items = S.items.filter(x => !g.includes(x)); S.sel = -1; render(); changed(true); };
     box.appendChild(el);
@@ -617,9 +962,11 @@ $("scroll").addEventListener("scroll", () => $("notesHead").classList.toggle("st
 function focusNote(i) { const inp = document.querySelector('.note textarea[data-i="' + i + '"]'); if (inp) inp.focus(); else stage.focus(); }
 
 // ================= zmiany, cofanie =================
-const clone = x => JSON.parse(JSON.stringify(x));
+// piksele fragmentów (Data) są wspólne dla wszystkich kopii – cofanie nie powiela obrazów
+const cloneItem = a => ({ ...a, A: { ...a.A }, B: { ...a.B }, ...(a.From ? { From: { ...a.From } } : {}) });
+const clone = list => list.map(cloneItem);
 function snapshot() { S.undo.push(clone(S.items)); S.redo = []; if (S.undo.length > 200) S.undo.shift(); }
-function swap(from, to) { if (!from.length) return; to.push(clone(S.items)); S.items = from.pop(); S.sel = -1; render(); changed(true); stage.focus(); }
+function swap(from, to) { if (!from.length) return; to.push(clone(S.items)); S.items = from.pop(); select(-1); S.area = null; render(); changed(true); stage.focus(); }
 function undo() { swap(S.undo, S.redo); }
 function redo() { swap(S.redo, S.undo); }
 let stateTimer;
@@ -633,8 +980,8 @@ function rebuildNotesKeep() { const f = document.activeElement && document.activ
 function stateMsg() { numberItems(); for (const a of S.items) a.Group = a.Group || 0; for (const a of S.items) for (const p of [a.A, a.B]) { p.X = Math.round(p.X); p.Y = Math.round(p.Y); } return { annotations: S.items, kind: S.kind, title: $("title").value.trim(), project: S.project }; }
 function recolor(hex) {
   S.color = hex; send({ t: "setting", key: "lastColor", value: String(hex) });
-  const a = S.items[S.sel];
-  if (a && a.Color !== hex) { snapshot(); for (const m of groupOf(a)) m.Color = hex; render(); rebuildNotesKeep(); changed(false, true); }
+  const list = [...new Set(selected().flatMap(i => groupOf(S.items[i])))].filter(a => a.Kind !== K.Patch && a.Kind !== K.Blur && a.Color !== hex);
+  if (list.length) { snapshot(); for (const m of list) m.Color = hex; render(); rebuildNotesKeep(); changed(false, true); }
   refreshToolbar();
 }
 function trim() { send({ t: "trim", ...stateMsg() }); }
@@ -727,19 +1074,26 @@ document.addEventListener("keydown", e => {
   if (e.ctrlKey && k === "Z" && !e.shiftKey) { e.preventDefault(); undo(); return; }
   if (e.ctrlKey && (k === "Y" || (k === "Z" && e.shiftKey))) { e.preventDefault(); redo(); return; }
   if (e.ctrlKey && k === "0") { e.preventDefault(); S.fit = true; setZoom(fitZoom()); return; }
+  if (e.ctrlKey && !e.altKey && !e.shiftKey && !typing) {
+    const edit = { X: cutSel, C: copySel, V: paste, D: duplicate, A: () => { setMove(); select(S.items.length - 1, S.items.map((a, i) => i)); render(); hint(); syncNoteSel(); } }[k];
+    if (edit) { e.preventDefault(); edit(); return; }
+  }
+  if (e.key === "F2" && !typing) { e.preventDefault(); if (S.items[S.sel]) editText(S.sel); return; }
   if (e.key === "F1") { e.preventDefault(); toggle("labels"); return; }
   if (e.key === "Escape") {
     e.preventDefault();
     if (typing) { document.activeElement.blur(); stage.focus(); return; }
+    if (S.area) { S.area = null; render(); hint(); return; }
     if (!S.items.length) cancel();
     else modal("Zamknąć bez zapisu?", '<div style="font-size:13px;color:var(--muted)">Uwagi zostaną w szkicu – wrócisz do nich skrótem zrzutu, potem <kbd style="background:#eef0f2;color:var(--muted)">Ctrl+Z</kbd>.</div>', [["Wróć", false], ["Zamknij", true, cancel]]);
     return;
   }
   if (typing || e.ctrlKey || e.altKey || e.metaKey) return;
-  const map = { V: setMove, R: () => setTool(K.Box), A: () => setTool(K.Arrow), N: () => setTool(K.Step), B: () => setTool(K.Bubble), T: () => setTool(K.Text), M: () => setTool(K.Blur), P: trim };
+  const map = { V: setMove, W: setCut, R: () => setTool(K.Box), A: () => setTool(K.Arrow), N: () => setTool(K.Step), B: () => setTool(K.Bubble), T: () => setTool(K.Text), M: () => setTool(K.Blur), P: trim };
+  const shape = SHAPES.find(x => x.key === k); if (shape) { e.preventDefault(); setTool(shape.k); return; }
   if (map[k]) { e.preventDefault(); map[k](); return; }
   if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); step(e.key === "ArrowLeft" ? -1 : 1); return; }
-  if (e.key === "Delete" && S.items[S.sel]) { e.preventDefault(); snapshot(); removeItem(S.sel); S.sel = -1; render(); changed(true); }
+  if (e.key === "Delete") { e.preventDefault(); deleteSel(); }
 });
 
 // ================= wiadomości z programu =================
@@ -757,7 +1111,7 @@ function loadImage(m, keepItems) {
       S.img = img; S.w = img.naturalWidth; S.h = img.naturalHeight; S.unit = Math.max(1, m.unit || 1);
       cv.width = S.w; cv.height = S.h; S.agent = m.agent || { w: S.w, h: S.h };
       if (!keepItems) { S.items = m.annotations || []; S.undo = []; S.redo = []; S.dirty = false; }
-      S.sel = -1; S.fit = true; setZoom(fitZoom()); render(); rebuildNotes(); refreshSize(); res();
+      select(-1); S.area = null; S.edit = null; S.fit = true; setZoom(fitZoom()); render(); rebuildNotes(); refreshSize(); res();
     };
     img.src = m.url;
   });
@@ -779,7 +1133,7 @@ async function onHost(m) {
       if (m.browse) $("browsePos").textContent = (m.browse.index + 1) + " / " + m.browse.count;
       changed(false, true); if (m.image.annotations) S.dirty = false; break;
     case "tokens": showTokens(m); break;
-    case "clear": S.img = null; S.items = []; S.sel = -1; ctx.clearRect(0, 0, cv.width, cv.height); $("notes").innerHTML = ""; closeModal(); break;
+    case "clear": S.img = null; S.items = []; select(-1); S.area = null; S.clip = null; S.edit = null; S.undo = []; S.redo = []; patches.clear(); ctx.clearRect(0, 0, cv.width, cv.height); $("notes").innerHTML = ""; closeModal(); break;
     case "toast": toast(m.text); break;
   }
 }

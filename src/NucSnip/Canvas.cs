@@ -101,14 +101,14 @@ namespace NucSnip
         void DrawHandles(Graphics g, Annotation a, PointF o, float z)
         {
             var pts = new List<Point>();
-            if (a.Kind == AnnotationKind.Box || a.Kind == AnnotationKind.Blur)
+            if (a.IsArea)
             {
                 var r = Renderer.R(a);
                 int cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2;
                 pts.AddRange(new[] { new Point(r.Left, r.Top), new Point(r.Right, r.Top), new Point(r.Left, r.Bottom), new Point(r.Right, r.Bottom),
                                      new Point(cx, r.Top), new Point(cx, r.Bottom), new Point(r.Left, cy), new Point(r.Right, cy) });
             }
-            else if (a.Kind == AnnotationKind.Arrow || a.Kind == AnnotationKind.Bubble)
+            else if (a.IsLine || a.Kind == AnnotationKind.Arrow || a.Kind == AnnotationKind.Bubble)
                 pts.AddRange(new[] { new Point(a.A.X, a.A.Y), new Point(a.B.X, a.B.Y) });
             int h = 4;
             foreach (var p in pts)

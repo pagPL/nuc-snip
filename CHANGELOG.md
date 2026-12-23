@@ -6,12 +6,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
 ## [Nieopublikowane]
 
 ### Dodane
+- Boczny pasek rysowania (z lewej): prostokąt, zaokrąglony, elipsa, romb, trójkąt, linia, strzałka bez numeru i w obie
+  strony (klawisze 1–8), 12 kolorów, grubości 1 / 2 / 3 / 5 / 8, wypełnienie (brak, jasne, pełne). Dwuklik albo F2 – napis
+  na kształcie. Kształty nie mają numeru; do tekstu dla AI trafiają tylko te z napisem.
+- Zaznaczanie kilku elementów (V + przeciągnięcie, Shift+klik, Ctrl+A), Ctrl+C / X / V, Ctrl+D powiela, Ctrl + przeciągnięcie
+  = kopia. Działa też na ramkach, strzałkach, numerach i dymkach.
+- Wycinek zrzutu (W): zaznaczony kawałek obrazu można przenieść, skopiować albo usunąć – żeby pokazać, jak ma być.
+  Tekst dla AI mówi, co skąd i dokąd przeniesiono.
 - „Wróć do ostatniego opisu”: skrót zrzutu, potem **Ctrl+Z** (albo menu ikony) otwiera ostatni opis ze wszystkimi
   znacznikami i uwagami – także po wysłaniu (Enter za wcześnie, zły skrót). Menu „Ostatnie opisy” – 10 ostatnich.
 - Szkic: zamknięcie bez zapisu (Esc, krzyżyk) zostawia znaczniki i uwagi do przywrócenia.
 - Jeden numer – wiele wskazań: strzałka puszczona na numerze innej strzałki dostaje ten sam numer.
 
 ### Zmienione
+- „Przesuń” (V) jest teraz na bocznym pasku jako „Zaznacz”.
 - Edytor: logo tylko na belce okna (ikona), pod belką już bez drugiego logo – sama nazwa wariantu.
 - **Win+Shift+S** robi zrzut nuc-snip (przejęty od Wycinka Windows, bez zmian w systemie). Win+Shift+Q działa
   dalej obok – także zapasowo, gdy przejęcie się nie uda. Oddać Win+Shift+S Windows: `"KeepWinShiftS": true` w ustawieniach.

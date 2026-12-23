@@ -3,8 +3,20 @@ using System.Runtime.Serialization;
 
 namespace NucSnip.Core
 {
-    /// <summary>Rodzaje adnotacji na zrzucie.</summary>
-    public enum AnnotationKind { Box, Arrow, Step, Bubble, Text, Blur }
+    /// <summary>
+    /// Rodzaje adnotacji na zrzucie. Numery trafiają do plików .snip – nowe dopisujemy tylko na końcu.
+    /// Od Rect do DoubleArrow: zwykłe kształty z bocznego paska (bez numeru, napis w środku opcjonalny).
+    /// Erase = zamalowane miejsce po wyciętym fragmencie zrzutu, Patch = fragment zrzutu wstawiony w inne miejsce.
+    /// </summary>
+    public enum AnnotationKind
+    {
+        Box, Arrow, Step, Bubble, Text, Blur,
+        Rect, RoundRect, Ellipse, Diamond, Triangle, Line, PlainArrow, DoubleArrow,
+        Erase, Patch
+    }
+
+    /// <summary>Wypełnienie zamkniętego kształtu.</summary>
+    public enum FillMode { None, Light, Solid }
 
     /// <summary>Punkt w pikselach obrazu (przed skalowaniem dla agenta).</summary>
     [DataContract]
@@ -16,7 +28,7 @@ namespace NucSnip.Core
     }
 
     /// <summary>
-    /// Jedna adnotacja. Box/Ellipse: A = lewy górny róg, B = prawy dolny. Arrow: A = początek, B = grot.
+    /// Jedna adnotacja. Box i inne prostokątne (IsArea): A = lewy górny róg, B = prawy dolny. Arrow: A = początek, B = grot.
     /// Step: A = środek znacznika. Bubble: A = czubek ogonka (wskazywany punkt), B = środek dymka. Text: A = lewy górny róg.
     /// Note = pełna uwaga do listy (tekst dla agenta). Na obrazku Box/Arrow/Step pokazują tylko numer,
     /// Bubble i Text pokazują swój tekst (krótki).
@@ -39,6 +51,25 @@ namespace NucSnip.Core
         /// </summary>
         [DataMember] public int Group;
 
+        /// <summary>Grubość linii w punktach ekranu; 0 = domyślna (stare zapisy).</summary>
+        [DataMember] public int Width;
+        [DataMember] public FillMode Fill;
+
+        /// <summary>Patch: piksele fragmentu (PNG w base64). Własna kopia – przycięcie zrzutu jej nie psuje.</summary>
+        [DataMember(EmitDefaultValue = false)] public string Data;
+        /// <summary>Patch: skąd wycięto fragment (lewy górny róg) – do opisu „przeniesiony z … do …”.</summary>
+        [DataMember] public Pt From;
+
+        public const int DefaultWidth = 3;
+        public int LineWidth => Width > 0 ? Width : DefaultWidth;
+
+        /// <summary>Zwykły kształt z bocznego paska (bez numeru).</summary>
+        public bool IsShape => Kind >= AnnotationKind.Rect && Kind <= AnnotationKind.DoubleArrow;
+        /// <summary>Opisany prostokątem: A = lewy górny róg, B = prawy dolny.</summary>
+        public bool IsArea => Kind == AnnotationKind.Box || Kind == AnnotationKind.Blur || Kind == AnnotationKind.Erase
+                              || Kind == AnnotationKind.Patch || (IsShape && !IsLine);
+        public bool IsLine => Kind == AnnotationKind.Line || Kind == AnnotationKind.PlainArrow || Kind == AnnotationKind.DoubleArrow;
+
         public bool IsNumbered => Kind == AnnotationKind.Box || Kind == AnnotationKind.Arrow
                                   || Kind == AnnotationKind.Step || Kind == AnnotationKind.Bubble;
 
@@ -49,13 +80,16 @@ namespace NucSnip.Core
             {
                 switch (Kind)
                 {
-                    case AnnotationKind.Box:
-                    case AnnotationKind.Blur:
+                    case AnnotationKind.Step:
+                    case AnnotationKind.Bubble:
+                    case AnnotationKind.Text:
+                        return A;
+                    case AnnotationKind.PlainArrow:
+                        return B;
+                    default:
                         return new Pt((A.X + B.X) / 2, (A.Y + B.Y) / 2);
                     case AnnotationKind.Arrow:
                         return B; // grot wskazuje rzecz
-                    default:
-                        return A;
                 }
             }
         }
@@ -69,6 +103,16 @@ namespace NucSnip.Core
                 case AnnotationKind.Step: return "znacznik";
                 case AnnotationKind.Bubble: return "dymek";
                 case AnnotationKind.Text: return "tekst";
+                case AnnotationKind.Rect: return "prostokąt";
+                case AnnotationKind.RoundRect: return "zaokrąglony prostokąt";
+                case AnnotationKind.Ellipse: return "elipsa";
+                case AnnotationKind.Diamond: return "romb";
+                case AnnotationKind.Triangle: return "trójkąt";
+                case AnnotationKind.Line: return "linia";
+                case AnnotationKind.PlainArrow: return "strzałka bez numeru";
+                case AnnotationKind.DoubleArrow: return "strzałka w obie strony";
+                case AnnotationKind.Erase: return "wycięte miejsce";
+                case AnnotationKind.Patch: return "fragment";
                 default: return "rozmycie";
             }
         }

@@ -500,7 +500,7 @@ namespace NucSnip
             for (int i = 0; i < _canvas.Items.Count; i++)
             {
                 var a = _canvas.Items[i];
-                if (a.Kind == AnnotationKind.Blur) continue;
+                if (a.Number == 0 && a.Kind != AnnotationKind.Text && (!a.IsShape || string.IsNullOrWhiteSpace(a.Note))) continue;
                 int idx = i;
                 int rowW = S(380) - S(28) - SystemInformation.VerticalScrollBarWidth;
                 var row = new Panel { Width = rowW, Height = S(36), Margin = new Padding(0, S(2), 0, S(2)) };
@@ -511,7 +511,7 @@ namespace NucSnip
                     ForeColor = Renderer.C(a.Color), Font = UiFont(10f, FontStyle.Bold),
                 };
                 var tb = new TextBox { Text = a.Note, Left = S(98), Top = S(3), Width = rowW - S(98) - S(34), Tag = idx, BorderStyle = BorderStyle.FixedSingle, Font = UiFont(10.5f) };
-                tb.TextChanged += (s, e) => { a.Note = tb.Text; if (a.Kind == AnnotationKind.Bubble || a.Kind == AnnotationKind.Text) _canvas.Invalidate(); UpdateTokens(); };
+                tb.TextChanged += (s, e) => { a.Note = tb.Text; if (a.Kind == AnnotationKind.Bubble || a.Kind == AnnotationKind.Text || a.IsShape) _canvas.Invalidate(); UpdateTokens(); };
                 tb.Enter += (s, e) => { _canvas.Selected = idx; _canvas.Invalidate(); UpdateHint(); };
                 var del = new Button { Text = "×", Left = rowW - S(30), Top = S(2), Width = S(30), Height = S(30), TabStop = false, FlatStyle = FlatStyle.Flat, Font = UiFont(11f), ForeColor = Color.FromArgb(120, 120, 128), Cursor = Cursors.Hand };
                 del.FlatAppearance.BorderSize = 0;

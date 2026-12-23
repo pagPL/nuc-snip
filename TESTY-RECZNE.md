@@ -22,6 +22,10 @@ Zaznaczaj [x]. Najpierw `zbuduj.bat` (testy automatyczne rdzenia muszą przejś�
 - [ ] Dymek: tekst z pola pojawia się na obrazku na bieżąco.
 - [ ] Strzałka i dymek: start = wskazany punkt, puszczenie = miejsce numeru/dymku.
 - [ ] Rozmycie zakrywa tekst nieczytelnie. Ctrl+Z cofa, × usuwa uwagę.
+- [ ] Boczny pasek: kształty, kolory, grubości i wypełnienie rysują się; dwuklik na kształcie ➜ napis.
+- [ ] V: przeciągnięcie po pustym zaznacza kilka, Ctrl+C / X / V / D działają, Ctrl + przeciągnięcie robi kopię.
+- [ ] W: zaznaczony kawałek zrzutu da się przenieść; w zapisanym PNG wygląda tak samo jak w edytorze.
+- [ ] Zapisany zrzut z przeniesionym fragmentem otwarty ponownie (Ctrl+Z przy zrzucie) ma ten fragment na miejscu.
 - [ ] Na dole liczba tokenów (obraz + tekst).
 
 ## Zapis i schowek

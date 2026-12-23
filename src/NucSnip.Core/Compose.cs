@@ -32,7 +32,7 @@ namespace NucSnip.Core
     {
         public enum Grip { Whole, A, B, TopLeft, TopRight, BottomLeft, BottomRight, Left, Right, Top, Bottom }
 
-        static bool IsRect(Annotation a) => a.Kind == AnnotationKind.Box || a.Kind == AnnotationKind.Blur;
+        static bool IsRect(Annotation a) => a.IsArea;
 
         /// <summary>Ramkę trzymamy jako A = lewy górny, B = prawy dolny (po rysowaniu w dowolną stronę).</summary>
         public static void Normalize(Annotation a)
@@ -45,7 +45,7 @@ namespace NucSnip.Core
         public static Grip Pick(Annotation a, Pt p, int radius)
         {
             bool Near(int x, int y) => (x - p.X) * (x - p.X) + (y - p.Y) * (y - p.Y) <= radius * radius;
-            switch (a.Kind)
+            switch (a.IsArea ? AnnotationKind.Box : a.IsLine ? AnnotationKind.Arrow : a.Kind)
             {
                 case AnnotationKind.Arrow:
                     if (Near(a.B.X, a.B.Y)) return Grip.B;
@@ -54,7 +54,6 @@ namespace NucSnip.Core
                 case AnnotationKind.Bubble:
                     return Near(a.A.X, a.A.Y) ? Grip.A : Grip.B;
                 case AnnotationKind.Box:
-                case AnnotationKind.Blur:
                     Normalize(a);
                     int l = a.A.X, t = a.A.Y, r = a.B.X, b = a.B.Y;
                     if (Near(l, t)) return Grip.TopLeft;
@@ -124,7 +123,11 @@ namespace NucSnip.Core
         /// <summary>Po przycięciu przesuwa wszystkie adnotacje o lewy górny róg obszaru.</summary>
         public static void Shift(System.Collections.Generic.IEnumerable<Annotation> items, int dx, int dy)
         {
-            foreach (var a in items) Move.Apply(a, Move.Grip.Whole, -dx, -dy);
+            foreach (var a in items)
+            {
+                Move.Apply(a, Move.Grip.Whole, -dx, -dy);
+                if (a.Kind == AnnotationKind.Patch) a.From = new Pt(a.From.X - dx, a.From.Y - dy);
+            }
         }
     }
 }

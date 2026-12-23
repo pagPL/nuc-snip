@@ -70,6 +70,39 @@ namespace NucSnip.Core
             }
             foreach (var a in s.Annotations.Where(x => x.Kind == AnnotationKind.Text && !string.IsNullOrWhiteSpace(x.Note)))
                 yield return "• (tekst na obrazku) " + a.Note.Trim();
+            foreach (var l in DrawingLines(s)) yield return l;
+        }
+
+        /// <summary>
+        /// Rysunek bez numerów: kształt tylko, gdy ma napis; przeniesione, wstawione i usunięte fragmenty zawsze –
+        /// z samego obrazka nie widać, że coś zmieniło miejsce.
+        /// </summary>
+        static IEnumerable<string> DrawingLines(Snip s)
+        {
+            string Pos(Pt p) => Position.Describe(p, s.Width, s.Height);
+            foreach (var a in s.Annotations.Where(x => x.IsShape && !string.IsNullOrWhiteSpace(x.Note)))
+                yield return "• (" + Annotation.KindLabel(a.Kind) + ", " + Pos(a.Anchor) + ") " + a.Note.Trim();
+            var holes = s.Annotations.Where(x => x.Kind == AnnotationKind.Erase).ToList();
+            foreach (var a in s.Annotations.Where(x => x.Kind == AnnotationKind.Patch))
+            {
+                var hole = holes.FirstOrDefault(h => h.A.X == a.From.X && h.A.Y == a.From.Y);
+                if (hole == null) { yield return "• (wstawiony fragment zrzutu) " + Pos(a.Anchor); continue; }
+                holes.Remove(hole);
+                string from = Pos(hole.Anchor), to = Pos(a.Anchor);
+                yield return "• (przeniesiony fragment zrzutu) " + (from != to ? from + " ➜ " + to : to + ", " + Shift(hole.Anchor, a.Anchor));
+            }
+            foreach (var h in holes) yield return "• (usunięty fragment zrzutu) " + Pos(h.Anchor);
+        }
+
+        /// <summary>Małe przesunięcie w obrębie tej samej części obrazu: „w prawo i w dół”.</summary>
+        static string Shift(Pt a, Pt b)
+        {
+            int dx = b.X - a.X, dy = b.Y - a.Y;
+            string h = dx == 0 ? "" : dx > 0 ? "w prawo" : "w lewo", v = dy == 0 ? "" : dy > 0 ? "w dół" : "w górę";
+            // kierunek uboczny (mniej niż 1/5 głównego) to drżenie ręki
+            if (System.Math.Abs(dy) * 5 < System.Math.Abs(dx)) v = "";
+            if (System.Math.Abs(dx) * 5 < System.Math.Abs(dy)) h = "";
+            return h.Length > 0 && v.Length > 0 ? h + " i " + v : h + v;
         }
 
         /// <summary>„ramka, lewa góra” albo dla jednego numeru z kilkoma wskazaniami „2 strzałki: lewa góra; prawy dół”.</summary>
