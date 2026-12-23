@@ -46,6 +46,8 @@ ten jeden plik; ustawienia (`nuc-snip-ustawienia.json`) leżą obok niego.
 
 ## Co jeszcze potrafi
 
+- **Rysowanie jak w Visio** (boczny pasek): kształty z napisem, kolory, grubości, a także przenoszenie, kopiowanie i usuwanie
+  kawałków samego zrzutu – pokazujesz, jak ma wyglądać po zmianie.
 - **Enter** – obraz + uwagi (czat AI w przeglądarce, aplikacja desktop). **Shift+Enter** – sam obraz.
   **Ctrl+Enter** – `@ścieżka` do pliku + uwagi dla agenta AI w terminalu (np. Claude Code). **Ctrl+Shift+Enter** – dla ludzi
   (Teams, mail): obraz z legendą uwag pod spodem.
@@ -63,8 +65,14 @@ ten jeden plik; ustawienia (`nuc-snip-ustawienia.json`) leżą obok niego.
 | nakładka | klik / przeciągnij / Enter / Esc | okno / obszar / **przeglądarka zrzutów** (ostatnie zdjęcie) / anuluj |
 | nakładka | **Ctrl+Z** | wróć do ostatniego opisu (po wysłaniu albo zamknięciu bez zapisu) |
 | przeglądarka | ← → | poprzednie / następne zdjęcie w folderze; Enter zapisuje `<nazwa> opis.png` + `.md` obok oryginału |
-| edytor (obraz aktywny) | V R A N B T M | przesuń, ramka, strzałka, numer, dymek, tekst, rozmycie |
+| edytor (obraz aktywny) | V R A N B T M | zaznacz i przesuń, ramka, strzałka, numer, dymek, tekst, rozmycie |
 | edytor | V albo prawy przycisk + przeciągnij | przesuń znacznik albo zmień kształt: ramka i rozmycie za rogi i krawędzie, strzałka za końce (długość i kąt), strzałka i dymek: zaczynasz na wskazanym punkcie, puszczasz tam, gdzie ma stać numer lub dymek |
+| edytor, boczny pasek | 1–8 | kształty bez numeru: prostokąt, zaokrąglony, elipsa, romb, trójkąt, linia, strzałka, strzałka w obie strony; obok kolory, grubości i wypełnienie. Dwuklik albo F2 – napis na kształcie |
+| edytor, boczny pasek | 9 | polilinia (np. wygrodzenie): klik = punkt, dwuklik albo Enter kończy, klik w pierwszy punkt zamyka obszar, Backspace cofa punkt, Esc rezygnuje |
+| edytor, boczny pasek | G, O | przyciąganie strzałek do kształtów (włącznik), odwrócenie zaznaczonej strzałki. Obok: łącznik prosty, łamany, łukowy |
+| edytor | „+” na krawędzi obrazu | białe miejsce do rysowania z tej strony, bez skalowania (Shift – zabierz; przycisk na pasku – dookoła) |
+| edytor, boczny pasek | W | wycinek zrzutu: zaznacz kawałek obrazu i przeciągnij w nowe miejsce (z Ctrl – kopia), Delete usuwa |
+| edytor | Ctrl+C / X / V, Ctrl+D, Ctrl+A | kopiuj, wytnij, wklej, powiel, zaznacz wszystko; V + przeciągnięcie po pustym albo Shift+klik zaznacza kilka |
 | edytor (obraz aktywny) | P | przytnij do uwag – zostaje tylko obszar wokół znaczników (mniej tokenów) |
 | edytor | Alt+R / O / G / B / K | kolor: czerwony = do poprawy, pomarańczowy = do sprawdzenia, zielony = OK, niebieski, czarny (zmienia też zaznaczony znacznik) |
 | edytor | ● Kolor = status (włącznik) | status z koloru trafia do opisu dla AI, np. „1. (ramka, lewa góra) [do poprawy] …” |

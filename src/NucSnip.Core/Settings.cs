@@ -49,6 +49,8 @@ namespace NucSnip.Core
         /// <summary>Kolor = status zgłoszenia (czerwony do poprawy, pomarańczowy do sprawdzenia, zielony OK).</summary>
         [DataMember] public bool ColorStatus = true;
         [DataMember] public bool HideLabels;
+        /// <summary>Wyłączone przyciąganie strzałek do kształtów (domyślnie działa).</summary>
+        [DataMember] public bool SnapOff;
         [DataMember] public bool ClassicEditor;
         [DataMember] public bool EditorMaximized;             // ostatnio pełny ekran ➜ następny też; inaczej okno na miarę zrzutu               // true = stary edytor WinForms zamiast nowego (WebView2)                  // false = napisy na przyciskach i podpowiedzi (włącznik „Opisy”)
         [DataMember] public string ActiveProject = "";        // puste = bez projektu (jak Windows)
