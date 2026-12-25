@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
 
 ## [Nieopublikowane]
 
+### Zmienione
+- Nowa ikona i logo programu.
+
 ### Dodane
 - Boczny pasek rysowania (z lewej): prostokąt, zaokrąglony, elipsa, romb, trójkąt, linia, strzałka bez numeru i w obie
   strony (klawisze 1–8), 12 kolorów, grubości 1 / 2 / 3 / 5 / 8, wypełnienie (brak, jasne, pełne). Dwuklik albo F2 – napis
