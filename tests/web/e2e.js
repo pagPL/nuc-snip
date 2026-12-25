@@ -252,6 +252,22 @@ const { chromium } = require('playwright'); const fs = require('fs');
   await p.keyboard.press('g'); ok((await p.evaluate(() => __sent.filter(m => m.key === 'snap').pop().value)) === 'false', 'G wyłącza przyciąganie, ustawienie zapisane');
   await p.locator('[data-route="0"]').click(); await drag2([204, 134], [400, 60]); a = (await get())[2]; ok(!a.GlueA && near(a.A, 204, 134), 'wyłączone: nic nie łapie');
   await p.keyboard.press('g');
+  // łącznik nie odpina się, gdy ruszamy oba kształty po kolei – także łapiąc kształt tuż przy grocie albo samą linię (Kamila 25.12)
+  for (const how of ['zaznaczony łącznik', 'bez zaznaczenia']) for (const route of [0, 1, 2]) {
+    await fresh(); await p.evaluate(r => { S.route = r; S.fill = 0; S.settings.snap = true; refreshRail(); }, route);
+    await p.keyboard.press('4'); await drag2([200, 100], [400, 240]); await p.keyboard.press('1'); await drag2([900, 60], [1100, 160]);
+    await p.keyboard.press('7'); await drag2([904, 110], [404, 170]); await p.keyboard.press('v');
+    if (how !== 'zaznaczony łącznik') await p.mouse.click(...at2(1500, 330));
+    const glued = async m => { const [s, t, c] = await get(); ok(c.GlueA === t.Id && c.GlueB === s.Id && near(c.B, s.B.X, (s.A.Y + s.B.Y) / 2) && near(c.A, t.A.X, (t.A.Y + t.B.Y) / 2), 'łącznik ' + route + ', ' + how + ': ' + m); };
+    await glued('na starcie');
+    await drag2([1000, 110], [1050, 200]); await glued('po ruszeniu pierwszego kształtu');
+    await drag2([300, 170], [340, 150]); await glued('po ruszeniu drugiego');
+    if (how !== 'zaznaczony łącznik') await p.mouse.click(...at2(1500, 330)); else await p.evaluate(() => { select(2); render(); });
+    let s = (await get())[0]; await drag2([s.B.X - 6, (s.A.Y + s.B.Y) / 2], [s.B.X + 40, (s.A.Y + s.B.Y) / 2 + 30]); await glued('kształt złapany tuż przy grocie');
+    const m = await p.evaluate(() => middleOf(S.items[2])); await p.mouse.click(...at2(1500, 330)); await drag2([m.X, m.Y], [m.X + 60, m.Y + 50]); await glued('przeciągnięta sama linia');
+    await p.keyboard.press('Control+z'); await p.evaluate(() => { select(2); render(); }); s = (await get())[0];
+    await drag2([s.B.X + 5, (s.A.Y + s.B.Y) / 2], [s.B.X + 120, 320]); ok(!(await get())[2].GlueB && (await get())[2].GlueA > 0, 'łącznik ' + route + ', ' + how + ': koniec przeciągnięty dalej odpina się');
+  }
   // trasy: żadna nie przecina połączonych kształtów i nie zawraca – wszystkie pary punktów, różne położenia
   const bad = await p.evaluate(() => { let n = 0; for (const [x, y] of [[400, 0], [-400, 60], [0, 200], [30, -200], [250, 160], [130, 10]]) for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
     const s = { Kind: 6, Id: 1, A: { X: 700, Y: 300 }, B: { X: 800, Y: 360 } }, t = { Kind: 6, Id: 2, A: { X: 700 + x, Y: 300 + y }, B: { X: 800 + x, Y: 360 + y } }, a = { Kind: 12, Route: 1, GlueA: 1, PortA: i, GlueB: 2, PortB: j, A: {}, B: {} };
