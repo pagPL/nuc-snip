@@ -24,6 +24,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
 - Szkic: zamknięcie bez zapisu (Esc, krzyżyk) zostawia znaczniki i uwagi do przywrócenia.
 - Jeden numer – wiele wskazań: strzałka puszczona na numerze innej strzałki dostaje ten sam numer.
 
+### Poprawione
+- Łącznik nie odpina się już przy przesuwaniu połączonych kształtów: klik przy grocie łapie kształt, a przeciągnięcie
+  samej linii jej nie odczepia. Odpina się tylko przez przeciągnięcie końca.
+
 ### Zmienione
 - „Przesuń” (V) jest teraz na bocznym pasku jako „Zaznacz”.
 - Edytor: logo tylko na belce okna (ikona), pod belką już bez drugiego logo – sama nazwa wariantu.

@@ -877,7 +877,22 @@ function hitShape(a, p, tol) {
   return edge <= tol || (inside && a.Fill) ? 2 : inside ? 1 : 0;
 }
 /** Zaznaczony znacznik ma pierwszeństwo; potem trafienie w kształt (wierzchni pierwszy), na końcu wnętrze – najmniejsze, bo duża ramka obejmuje inne. */
-function hitTest(p) {
+function hitTest(p) { return shapeFirst(topHit(p), p); }
+/**
+ * Grot stoi na krawędzi kształtu, więc klik w tym miejscu łapie kształt, nie łącznik. Koniec łącznika da się złapać,
+ * gdy łącznik jest zaznaczony, od zewnętrznej strony kształtu.
+ */
+function shapeFirst(i, p) {
+  const a = S.items[i]; if (!a || !connects(a)) return i;
+  for (const g of ["A", "B"]) {
+    const t = a["Glue" + g] ? S.items.findIndex(x => x.Id === a["Glue" + g]) : -1;
+    if (t < 0 || !hitLevel(S.items[t], p)) continue;
+    const d = DIR[a["Port" + g] || 0], out = (p.X - a[g].X) * d[0] + (p.Y - a[g].Y) * d[1] > 0;
+    if (!(i === S.sel && out && Math.hypot(p.X - a[g].X, p.Y - a[g].Y) <= 9 * S.unit)) return t;
+  }
+  return i;
+}
+function topHit(p) {
   if (S.sel >= 0 && S.items[S.sel] && hitLevel(S.items[S.sel], p) > 0) return S.sel;
   let inner = -1, size = Infinity;
   for (let i = S.items.length - 1; i >= 0; i--) {
@@ -926,11 +941,6 @@ function endPoly(close) {
 }
 function polyBack() { if (draft.Points.length > 2) draft.Points.splice(-2, 1); else draft = null; render(); hint(); }
 
-/** Odczepia strzałki od kształtów, które nie jadą razem z nimi. */
-function detach(moving) {
-  const ids = new Set(moving.map(a => a.Id).filter(Boolean));
-  for (const a of moving) if (connects(a)) for (const g of ["A", "B"]) if (a["Glue" + g] && !ids.has(a["Glue" + g])) unglue(a, g);
-}
 let drag = null; // {i, grip, last, moved, many, copy} albo {start}
 const box = (a, b) => ({ x: Math.min(a.X, b.X), y: Math.min(a.Y, b.Y), w: Math.abs(a.X - b.X), h: Math.abs(a.Y - b.Y) });
 const inImage = p => ({ X: Math.max(0, Math.min(S.w, p.X)), Y: Math.max(0, Math.min(S.h, p.Y)) });
@@ -996,10 +1006,9 @@ cv.addEventListener("pointermove", e => {
   }
   if (drag && drag.i !== undefined) {
     if (!drag.moved) {
-      if (drag.copy && Math.hypot(p.X - drag.last.X, p.Y - drag.last.Y) < 3 * S.unit) return;
+      if (Math.hypot(p.X - drag.last.X, p.Y - drag.last.Y) < 3 * S.unit) return;   // drgnięcie ręki przy kliknięciu
       snapshot(); drag.moved = true;
       if (drag.copy) { addCopies(selected().map(i => S.items[i])); drag.i = S.sel; drag.many = true; }
-      else if (drag.many || drag.grip === "W") detach([...new Set(selected().flatMap(i => groupOf(S.items[i])))]);
     }
     if (drag.many) {
       const all = new Set(selected().flatMap(i => groupOf(S.items[i])));
@@ -1049,6 +1058,8 @@ cv.addEventListener("pointerup", e => {
   if (drag && drag.lift) { drag = null; return; }
   if (drag && drag.i !== undefined) {
     const d = drag; drag = null; normalize(S.items[d.i]);
+    const line = S.items[d.i];
+    if (d.moved && !d.many && d.grip === "W" && line.GlueA && line.GlueB) toast("Łącznik trzyma się kształtów · odepniesz go, przeciągając koniec");
     if (d.lifted) setMove();                                       // dalej można go od razu poprawić
     const keep = S.multi; render(); if (d.moved) changed(false);
     S.multi = keep; render(); hint(); return;
