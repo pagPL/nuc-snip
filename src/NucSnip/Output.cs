@@ -23,6 +23,8 @@ namespace NucSnip
         public static Result Save(Bitmap crop, Snip snip, double dpiScale, OutputMode mode, Settings settings, Notebook notebook,
                                   string besideFile = null, string exactPng = null)
         {
+            // „tylko tekst” dotyczy czatu i agenta; sam obraz i wersja dla ludzi idą jak zwykle
+            if (mode == OutputMode.ImageOnly || mode == OutputMode.People) { snip.TextOnly = false; snip.OcrText = null; }
             string folder = exactPng != null ? Path.GetDirectoryName(exactPng)
                           : besideFile != null ? Path.GetDirectoryName(besideFile) : notebook.TargetFolder();
             string baseName = exactPng != null ? Path.GetFileNameWithoutExtension(exactPng)
@@ -52,6 +54,9 @@ namespace NucSnip
                              : notebook.Active != null ? notebook.Active.Name + " / " + Path.GetFileName(folder) : "folder zrzutów";
                 switch (mode)
                 {
+                    case OutputMode.Chat when snip.TextOnly:
+                        SetClipboard(() => Clipboard.SetText(Prompt.ForChat(snip)));
+                        return new Result { PngPath = png, Message = "Skopiowano sam tekst ze zrzutu (~" + AgentSize.TextTokens(Prompt.ForChat(snip)) + " tok., z obrazem byłoby o ~" + tok + " więcej). Zapis: " + where };
                     case OutputMode.Chat:
                         using (var img = ForAgent(burned, snip, two ? png : null, dpiScale, settings))
                             CopyImageAndText(img, Prompt.ForChat(snip, two));
@@ -64,6 +69,11 @@ namespace NucSnip
                     {
                         // @ wskazuje zmniejszoną kopię (mniej tokenów); przy „pełnej rozdzielczości” – zapisany PNG
                         string target = png; bool small = false;
+                        if (snip.TextOnly)
+                        {
+                            SetClipboard(() => Clipboard.SetText(Prompt.ForClaudeCode(snip, png)));
+                            return new Result { PngPath = png, Message = "Skopiowano sam tekst ze zrzutu dla agenta AI (~" + AgentSize.TextTokens(Prompt.ForClaudeCode(snip, png)) + " tok.). Zapis: " + where };
+                        }
                         if (settings.AgentSizeOnClipboard)
                             try
                             {

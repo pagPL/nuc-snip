@@ -8,7 +8,7 @@ namespace NucSnip
 {
     /// <summary>
     /// Zamrożony obraz wszystkich monitorów. Najedź na okno – podświetli się, kliknij, żeby je wziąć.
-    /// Przeciągnij, żeby zaznaczyć obszar. Esc – anuluj. Prawy klik – zacznij od nowa.
+    /// Przeciągnij, żeby zaznaczyć obszar; z Ctrl – dowolny kształt. Esc – anuluj. Prawy klik – zacznij od nowa.
     /// </summary>
     sealed class OverlayForm : Form
     {
@@ -17,9 +17,12 @@ namespace NucSnip
         readonly List<Native.WindowInfo> _windows;
         Point _down, _cur;                     // współrzędne obrazu
         bool _dragging;
+        List<Point> _free;                     // punkty kształtu rysowanego z Ctrl; null = prostokąt
         Native.WindowInfo _hover;
 
         public Rectangle Selection { get; private set; }   // współrzędne obrazu
+        /// <summary>Obrys dowolnego kształtu (współrzędne obrazu) albo null, gdy wybrano prostokąt lub okno.</summary>
+        public Point[] FreeShape { get; private set; }
         public Native.WindowInfo Window { get; private set; }
         /// <summary>Enter bez zaznaczania = otwórz przeglądarkę zrzutów (ostatnie zdjęcie).</summary>
         public bool BrowseRequested { get; private set; }
@@ -107,6 +110,13 @@ namespace NucSnip
         Rectangle DragRect() => Rectangle.FromLTRB(Math.Min(_down.X, _cur.X), Math.Min(_down.Y, _cur.Y),
                                                    Math.Max(_down.X, _cur.X), Math.Max(_down.Y, _cur.Y));
 
+        Rectangle Around(List<Point> shape)
+        {
+            int l = shape[0].X, t = shape[0].Y, r = l, b = t;
+            foreach (var p in shape) { l = Math.Min(l, p.X); t = Math.Min(t, p.Y); r = Math.Max(r, p.X); b = Math.Max(b, p.Y); }
+            return Rectangle.Intersect(Rectangle.FromLTRB(l, t, r, b), new Rectangle(Point.Empty, _screen.Size));
+        }
+
         Rectangle HoverRect()
         {
             if (_hover == null) return Rectangle.Empty;
@@ -117,14 +127,16 @@ namespace NucSnip
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
-            if (e.Button == MouseButtons.Right) { _dragging = false; Invalidate(); return; }
+            if (e.Button == MouseButtons.Right) { _dragging = false; _free = null; Invalidate(); return; }
             if (e.Button != MouseButtons.Left) return;
             _down = _cur = ToImage(e.Location); _dragging = true;
+            _free = (ModifierKeys & Keys.Control) != 0 ? new List<Point> { _down } : null;
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
             UpdateHover(e.Location);
+            if (_dragging && _free != null && _free[_free.Count - 1] != _cur) _free.Add(_cur);
             Invalidate();
         }
 
@@ -132,8 +144,10 @@ namespace NucSnip
         {
             if (e.Button != MouseButtons.Left || !_dragging) return;
             _dragging = false;
-            var r = DragRect();
-            if (r.Width < 5 && r.Height < 5)
+            var shape = _free; _free = null;
+            var r = shape != null ? Around(shape) : DragRect();
+            bool picked = r.Width >= 5 || r.Height >= 5;
+            if (!picked)
             {
                 // klik = całe okno pod kursorem (albo cały monitor, gdy pod spodem pulpit)
                 r = HoverRect();
@@ -147,6 +161,7 @@ namespace NucSnip
                 foreach (var w in _windows) if (w.Bounds.Contains(c)) { Window = w; break; }
             }
             if (r.Width < 2 || r.Height < 2) return;
+            if (picked && shape != null && shape.Count > 2) FreeShape = shape.ToArray();
             Selection = r;
             DialogResult = DialogResult.OK;
         }
@@ -171,20 +186,25 @@ namespace NucSnip
             var g = e.Graphics;
             g.InterpolationMode = InterpolationMode.NearestNeighbor;
             g.DrawImage(_screen, 0, 0, _screen.Width, _screen.Height);
-            Rectangle hi = _dragging ? DragRect() : HoverRect();
-            using (var dim = new SolidBrush(Color.FromArgb(110, 0, 0, 0)))
-            using (var region = new Region(new Rectangle(Point.Empty, _screen.Size)))
+            bool shape = _dragging && _free != null;
+            Rectangle hi = shape ? Around(_free) : _dragging ? DragRect() : HoverRect();
+            using (var path = new GraphicsPath(FillMode.Winding))
             {
-                if (!hi.IsEmpty) region.Exclude(hi);
-                g.FillRegion(dim, region);
+                if (shape && _free.Count > 2) path.AddPolygon(_free.ToArray());
+                using (var dim = new SolidBrush(Color.FromArgb(110, 0, 0, 0)))
+                using (var region = new Region(new Rectangle(Point.Empty, _screen.Size)))
+                {
+                    if (shape) region.Exclude(path); else if (!hi.IsEmpty) region.Exclude(hi);
+                    g.FillRegion(dim, region);
+                }
+                using (var pen = new Pen(Color.FromArgb(255, 31, 111, 235), 2))
+                    if (shape) g.DrawPath(pen, path); else if (!hi.IsEmpty) g.DrawRectangle(pen, hi);
             }
-            if (!hi.IsEmpty)
-                using (var pen = new Pen(Color.FromArgb(255, 31, 111, 235), 2)) g.DrawRectangle(pen, hi);
 
             // podpowiedź i rozmiar
             string info = _dragging ? hi.Width + " × " + hi.Height
-                        : (_hover != null ? Short(_hover.App, _hover.Title) + " – klik: okno · przeciągnij: obszar · Enter: przeglądaj · Ctrl+Z: wróć do opisu · Esc"
-                                          : "Przeciągnij, żeby zaznaczyć obszar; Enter – przeglądaj zrzuty; Ctrl+Z – wróć do ostatniego opisu; Esc anuluje");
+                        : (_hover != null ? Short(_hover.App, _hover.Title) + " – klik: okno · przeciągnij: obszar · z Ctrl: dowolny kształt · Enter: przeglądaj · Ctrl+Z: wróć do opisu · Esc"
+                                          : "Przeciągnij, żeby zaznaczyć obszar, z Ctrl – dowolny kształt; Enter – przeglądaj zrzuty; Ctrl+Z – wróć do ostatniego opisu; Esc anuluje");
             using (var f = new Font("Segoe UI", 14f * (float)Native.ScaleAt(Cursor.Position), FontStyle.Regular, GraphicsUnit.Pixel))
             {
                 var size = g.MeasureString(info, f);

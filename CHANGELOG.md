@@ -9,6 +9,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
 - Nowa ikona i logo programu.
 
 ### Dodane
+- „Tylko tekst, bez obrazu”: AI dostaje odczytany ze zrzutu tekst (rozpoznawanie wbudowane w Windows, bez internetu) zamiast
+  obrazu. `[1]` pokazuje miejsce uwagi 1, `==…==` zakreślenie, a rozmyte słowa nie wychodzą. Wybór dla jednego zrzutu.
+- Zamazywanie e-maili i telefonów jednym kliknięciem (boczny pasek albo Shift+M). Gdy na zrzucie coś zamazano, e-maile
+  i telefony znikają też z tytułu okna w opisie.
+- Próbnik koloru (K): lupa z kodem koloru, klik dodaje kod do uwag.
+- Zakreślacz (H), półprzezroczysty, z własnym kolorem.
+- Dowolny kształt zaznaczenia: w nakładce przeciągnij z Ctrl; poza kształtem jest biało.
 - Boczny pasek rysowania (z lewej): prostokąt, zaokrąglony, elipsa, romb, trójkąt, linia, strzałka bez numeru i w obie
   strony (klawisze 1–8), 12 kolorów, grubości 1 / 2 / 3 / 5 / 8, wypełnienie (brak, jasne, pełne). Dwuklik albo F2 – napis
   na kształcie. Kształty nie mają numeru; do tekstu dla AI trafiają tylko te z napisem.

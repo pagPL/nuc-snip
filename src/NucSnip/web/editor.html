@@ -169,12 +169,23 @@ select:focus, input[type=text]:focus { border-color: var(--accent); box-shadow: 
 .seg button small { display: block; font-size: 11.5px; color: var(--muted); }
 .seg button.on { background: var(--accent); color: var(--accent-text); }
 .seg button.on small { color: inherit; opacity: .8; }
-#original { display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 2px; font-size: 13px; cursor: pointer; text-align: left; color: var(--text); }
-#original i { width: 30px; height: 17px; border-radius: 9px; background: #b9bdc5; position: relative; transition: background .15s; flex: none; }
-#original i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: left .15s; }
-#original.on i { background: var(--accent); }
-#original.on i::after { left: 15px; }
-#original small { margin-left: auto; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+#original, #textOnly { display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 2px; font-size: 13px; cursor: pointer; text-align: left; color: var(--text); }
+#original i, #textOnly i { width: 30px; height: 17px; border-radius: 9px; background: #b9bdc5; position: relative; transition: background .15s; flex: none; }
+#original i::after, #textOnly i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: left .15s; }
+#original.on i, #textOnly.on i { background: var(--accent); }
+#original.on i::after, #textOnly.on i::after { left: 15px; }
+#original small, #textOnly small { margin-left: auto; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+/* „tylko tekst”: obraz nie idzie do AI, więc jego opcje są nieaktywne */
+body.textonly #size, body.textonly #original { opacity: .4; pointer-events: none; }
+#ocr { display: none; margin: 0 16px 8px; }
+body.textonly #ocr { display: block; }
+#ocrText { max-height: 190px; overflow-y: auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); font-size: 12.5px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; scrollbar-width: thin; }
+#ocrText.wait { color: var(--muted); }
+/* próbnik: lupa przy kursorze */
+#loupe { position: fixed; display: none; z-index: 5; pointer-events: none; background: #1f2023; color: #fff; border-radius: 10px; padding: 5px; box-shadow: 0 6px 20px rgba(0,0,0,.45); font: 600 13px/1.3 Consolas, monospace; text-align: center; }
+#loupe.show { display: block; }
+#loupe canvas { display: block; width: 99px; height: 99px; border-radius: 6px; margin-bottom: 4px; }
+#loupe i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 5px; border: 1px solid rgba(255,255,255,.5); vertical-align: -1px; }
 #tokens { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
 #tokens b { color: var(--text); }
 .btn {
@@ -245,6 +256,7 @@ body.nolabels .grid2 .btn span small { display: none; }
     <div class="field"><label>Typ</label><div class="chips" id="kinds"></div></div>
     <div class="field"><label>O co chodzi (jedno zdanie)</label><input type="text" id="title" placeholder="np. przycisk Zapisz nie reaguje"></div>
   </div>
+  <div id="ocr" class="field"><label>Tekst ze zrzutu</label><div id="ocrText"></div></div>
   <div id="notesHead"><label>Uwagi <b id="noteCount"></b></label><span>Enter – opis gotowy</span></div>
   <div id="notes"></div>
   </div>
@@ -252,6 +264,7 @@ body.nolabels .grid2 .btn span small { display: none; }
     <div class="field" style="margin:0"><label>Obraz dla AI</label>
       <div class="seg" id="size"><button data-v="small"><b>Mniejszy</b><small></small></button><button data-v="full"><b>Pełny</b><small></small></button></div></div>
     <button id="original" role="switch" aria-checked="false" title="Tylko dla tego zrzutu: AI dostaje też ten sam obraz bez oznaczeń, więc widzi, co jest pod spodem. Rozmycia zostają. Nie dotyczy „Dla ludzi”."><i></i>Dołącz oryginał bez oznaczeń<small></small></button>
+    <button id="textOnly" role="switch" aria-checked="false" title="Tylko dla tego zrzutu: zamiast obrazu AI dostaje odczytany z niego tekst, uwagi i zakreślenia. Dużo mniej tokenów. Dotyczy „Kopiuj do modelu AI” i „Dla agenta AI”."><i></i>Tylko tekst, bez obrazu<small></small></button>
     <div id="tokens"></div>
     <button class="btn main" data-mode="Chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg><span>Kopiuj do modelu AI</span><kbd>Enter</kbd></button>
     <div class="grid2">
@@ -264,6 +277,7 @@ body.nolabels .grid2 .btn span small { display: none; }
 </aside>
 
 <div id="modal"><div class="box"><h3 id="mTitle"></h3><div id="mBody"></div><div class="acts" id="mActs"></div></div></div>
+<div id="loupe"><canvas width="99" height="99"></canvas><i></i><span></span></div>
 <div id="toast"></div>
 
 <script>
@@ -274,22 +288,25 @@ function send(m) { if (host) host.postMessage(m); else console.log("->", JSON.st
 
 // ================= stan =================
 const K = { Box: 0, Arrow: 1, Step: 2, Bubble: 3, Text: 4, Blur: 5,
-  Rect: 6, RoundRect: 7, Ellipse: 8, Diamond: 9, Triangle: 10, Line: 11, PlainArrow: 12, DoubleArrow: 13, Erase: 14, Patch: 15, Polyline: 16 };   // jak AnnotationKind w C#
+  Rect: 6, RoundRect: 7, Ellipse: 8, Diamond: 9, Triangle: 10, Line: 11, PlainArrow: 12, DoubleArrow: 13, Erase: 14, Patch: 15, Polyline: 16, Highlight: 17 };   // jak AnnotationKind w C#
 const KIND_LABEL = ["ramka", "strzałka", "znacznik", "dymek", "tekst", "rozmycie", "prostokąt", "zaokrąglony prostokąt", "elipsa", "romb", "trójkąt",
-  "linia", "strzałka bez numeru", "strzałka w obie strony", "wycięte miejsce", "fragment", "polilinia"];
-const isShape = k => (k >= K.Rect && k <= K.DoubleArrow) || k === K.Polyline;                    // zwykły kształt z bocznego paska, bez numeru
+  "linia", "strzałka bez numeru", "strzałka w obie strony", "wycięte miejsce", "fragment", "polilinia", "zakreślenie"];
+const isShape = k => (k >= K.Rect && k <= K.DoubleArrow) || k === K.Polyline || k === K.Highlight;                    // zwykły kształt z bocznego paska, bez numeru
 const isLine = k => k === K.Line || k === K.PlainArrow || k === K.DoubleArrow;
-const isArea = k => k === K.Box || k === K.Blur || k === K.Erase || k === K.Patch || (isShape(k) && !isLine(k) && k !== K.Polyline);   // opisany prostokątem A–B
+const isArea = k => k === K.Box || k === K.Blur || k === K.Erase || k === K.Patch || (isShape(k) && !isLine(k) && k !== K.Polyline && k !== K.Highlight);   // opisany prostokątem A–B
 const isLayer = k => k === K.Blur || k === K.Erase || k === K.Patch;       // zmienia sam zrzut, leży pod znacznikami
 const hasWidth = k => k === K.Box || k === K.Arrow || isShape(k);
 const WIDTHS = [1, 2, 3, 5, 8], FILLS = ["bez wypełnienia", "jasne wypełnienie", "pełne wypełnienie"];
 const lw = a => a.Width > 0 ? a.Width : 3;
+const hw = a => (8 + 4 * lw(a)) * S.unit, HL_ALPHA = 97 / 255;                // zakreślacz: szerokość i krycie (jak w C#)
 const S = {
   items: [], sel: -1, multi: null, tool: K.Box, move: false,
   cut: false, area: null, clip: null, edit: null,     // wycinanie: tryb, zaznaczony obszar zrzutu, schowek edytora, kształt z edytowanym napisem
   width: 3, fill: 0, route: 0,                          // route: 0 prosty, 1 łamany, 2 łuk
   bw: 1, bh: 1, ext: [0, 0, 0, 0],                    // rozmiar samego zrzutu i dodane miejsce: lewo, góra, prawo, dół
   original: false,                                    // dołącz zrzut bez oznaczeń – wybór dla jednego zrzutu, nie ustawienie
+  pick: false, textOnly: false,                       // próbnik koloru; do AI idzie sam tekst (wybór dla jednego zrzutu)
+  marker: "#F2B705",                                  // zakreślacz ma własny kolor, żeby nie zmieniać koloru uwag
   color: "#E5262B", undo: [], redo: [],
   img: null, w: 1, h: 1, unit: 1, zoom: 1, fit: true,
   palette: [], settings: { snap: true, hops: true, colorStatus: true, compare: true, labels: true, agentSmall: true },
@@ -313,6 +330,9 @@ const ICON = {
   route0: '<circle cx="5" cy="19" r="2"/><path d="M6.5 17.5 19 5M12 5h7v7"/>',
   route1: '<circle cx="4" cy="18" r="2"/><path d="M6 18h6V7h8M16 3l4 4-4 4"/>',
   route2: '<circle cx="4" cy="18" r="2"/><path d="M6 18c9 0 4-11 14-11M16 3l4 4-4 4"/>',
+  marker: '<path d="M15 3l6 6-9 9H7l-1-1v-4zM12 6l6 6M3 21h18"/>',
+  pick: '<path d="M14 6l4 4M12 8l4 4M15 5l2-2a2.1 2.1 0 0 1 4 4l-2 2M13 9l-8 8-1 4 4-1 8-8"/>',
+  redact: '<rect x="2" y="13" width="20" height="8" rx="2" fill="currentColor"/><path d="M4 4h16v5M4 4v5M4 4l8 5 8-5"/>',
   magnet: '<path d="M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4"/>',
   hop: '<path d="M12 3v7M12 15v6M2 13h5a5 5 0 0 1 10 0h5"/>',
   reverse: '<path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/>',
@@ -355,6 +375,8 @@ const SHAPES = [
   { k: K.PlainArrow, icon: "plain", label: "Strzałka bez numeru" }, { k: K.DoubleArrow, icon: "double", label: "Strzałka w obie strony" },
   { k: K.Polyline, icon: "poly", label: "Polilinia" },
 ].map((x, i) => ({ ...x, key: String(i + 1), tip: (x.k === K.Polyline ? "Klikaj kolejne punkty; dwuklik albo Enter kończy, klik w pierwszy punkt zamyka obszar. Backspace cofa punkt, Shift = co 45°" : isLine(x.k) ? "Przeciągnij od początku do końca. Shift = co 45°" : "Przeciągnij po skosie. Shift = równe boki") + ". Dwuklik – napis" }));
+const MARKER = { k: K.Highlight, label: "Zakreślacz", tip: "Przeciągnij po tekście. Shift = prosta linia. Kolor i grubość z boku" };
+const PICK_COLOR_TIP = "Kliknij miejsce – kod koloru trafi do uwag jako kolejny numer, a gdy coś jest zaznaczone, do jego opisu";
 /** Kolory z paska statusów + kilka zwykłych, do rysowania. */
 const MORE_COLORS = [["#F2B705", "żółty"], ["#7B3FE4", "fioletowy"], ["#0E9AA7", "turkusowy"], ["#E0439B", "różowy"], ["#8B5A2B", "brązowy"], ["#8A8F98", "szary"], ["#FFFFFF", "biały"]];
 const ROUTES = ["Łącznik prosty", "Łącznik łamany", "Łącznik łukowy"];
@@ -369,6 +391,10 @@ function buildRail() {
   head("Zaznacz"); let g = grid("g2");
   btn(g, "rb", svg("select"), "Zaznacz i przesuń (V) – " + PICK_TIP, setMove, { rail: "select" });
   btn(g, "rb", svg("area"), "Wycinek zrzutu (W) – " + CUT_TIP, setCut, { rail: "area" });
+  head("Narzędzia"); g = grid("g3");
+  btn(g, "rb", svg("marker"), "Zakreślacz (H) – " + MARKER.tip, () => setTool(K.Highlight), { shape: K.Highlight });
+  btn(g, "rb", svg("pick"), "Próbnik koloru (K) – " + PICK_COLOR_TIP, setPick, { rail: "pick" });
+  btn(g, "rb", svg("redact"), "Zamaż e-maile i telefony (Shift+M) – program sam je znajdzie; sprawdź, czy nic nie zostało", redact, { redact: 1 });
   head("Kształty"); g = grid("g3");
   for (const x of SHAPES) btn(g, "rb", svg(x.icon), x.label + " (" + x.key + ") – " + x.tip, () => setTool(x.k), { shape: x.k });
   head("Łączniki"); g = grid("g3");
@@ -396,9 +422,9 @@ function refreshRail() {
   const a = S.items[S.sel], any = !!S.area || selected().length > 0;
   const w = a && hasWidth(a.Kind) ? lw(a) : S.width, f = a && isShape(a.Kind) && !isLine(a.Kind) ? a.Fill || 0 : S.fill;
   const on = (q, t) => document.querySelectorAll("#rail " + q).forEach(b => b.classList.toggle("on", t(b)));
-  on("[data-rail]", b => b.dataset.rail === "area" ? S.cut : S.move);
-  on("[data-shape]", b => !S.move && !S.cut && +b.dataset.shape === S.tool);
-  on("[data-hex]", b => b.dataset.hex.toUpperCase() === (a && !isLayer(a.Kind) ? a.Color : S.color).toUpperCase());
+  on("[data-rail]", b => b.dataset.rail === "area" ? S.cut : b.dataset.rail === "pick" ? S.pick : S.move);
+  on("[data-shape]", b => !S.move && !S.cut && !S.pick && +b.dataset.shape === S.tool);
+  on("[data-hex]", b => b.dataset.hex.toUpperCase() === (a && !isLayer(a.Kind) ? a.Color : drawColor()).toUpperCase());
   on("[data-w]", b => +b.dataset.w === w);
   on("[data-fill]", b => +b.dataset.fill === f);
   const rt = S.move && a && isLine(a.Kind) ? a.Route || 0 : S.route;
@@ -440,16 +466,19 @@ function buildToolbar() {
 function refreshToolbar() {
   document.querySelectorAll(".tb[data-tool]").forEach(b => {
     const x = TOOLS.find(t => t.id === b.dataset.tool);
-    b.classList.toggle("on", !S.move && !S.cut && x.k === S.tool);
+    b.classList.toggle("on", !S.move && !S.cut && !S.pick && x.k === S.tool);
   });
-  document.querySelectorAll(".swatch").forEach(b => b.classList.toggle("on", b.dataset.hex.toUpperCase() === S.color.toUpperCase()));
+  document.querySelectorAll(".swatch").forEach(b => b.classList.toggle("on", b.dataset.hex.toUpperCase() === drawColor().toUpperCase()));
   cv.style.cursor = S.move ? "default" : "crosshair";
   hint();
 }
-function setMode(move, cut) { endPoly(); S.move = move; S.cut = cut; if (S.area) { S.area = null; render(); } refreshToolbar(); }
+function setMode(move, cut, pick) { endPoly(); S.move = move; S.cut = cut; S.pick = !!pick; if (!pick) hideLoupe(); if (S.area) { S.area = null; render(); } refreshToolbar(); }
 function setTool(k) { S.tool = k; setMode(false, false); }
 function setMove() { setMode(true, false); }
 function setCut() { select(-1); setMode(false, true); render(); }
+function setPick() { setMode(false, false, true); }
+const marking = () => S.tool === K.Highlight && !S.move && !S.cut && !S.pick;
+const drawColor = () => marking() ? S.marker : S.color;
 
 // ================= podpowiedzi =================
 function hint() {
@@ -457,16 +486,18 @@ function hint() {
   const a = S.items[S.sel], many = selected().length;
   refreshRail();
   if (poly()) t = "<b>Polilinia:</b> klikaj kolejne punkty · dwuklik albo <kbd>Enter</kbd> kończy · klik w pierwszy punkt zamyka obszar · <kbd>Backspace</kbd> cofa punkt · <kbd>Esc</kbd> rezygnuj";
+  else if (S.pick) { const i = pickTarget(); t = "<b>Próbnik koloru:</b> " + (i >= 0 ? "klik dopisze kod koloru do " + (S.items[i].Number ? "uwagi " + S.items[i].Number : "zaznaczonego napisu") + " · <kbd>Shift</kbd> + klik – osobny numer" : "klik stawia kolejny numer z kodem koloru") + " · <kbd>Esc</kbd> koniec"; }
   else if (S.area) t = "<b>Zaznaczony kawałek zrzutu:</b> przeciągnij – przenieś · <kbd>Ctrl</kbd> + przeciągnij – kopia · <kbd>Delete</kbd> usuń · <kbd>Esc</kbd> odznacz";
   else if (S.cut) t = "<b>Wycinek:</b> " + CUT_TIP;
   else if (many > 1) t = "<b>Zaznaczone: " + many + "</b> · przeciągnij – przesuń · <kbd>Ctrl</kbd> + przeciągnij – kopia · <kbd>Delete</kbd> usuń";
   else if (a && canReverse(a) && isLine(a.Kind)) t = "<b>Zaznaczone: " + KIND_LABEL[a.Kind] + "</b> · <kbd>O</kbd> odwróć · przeciągnij koniec na kształt – przyczepi się · dwuklik – napis · <kbd>Delete</kbd> usuń";
+  else if (a && a.Kind === K.Highlight) t = "<b>Zaznaczone: zakreślenie</b> · kolor i grubość z boku · dwuklik albo <kbd>F2</kbd> – uwaga dla AI · <kbd>Delete</kbd> usuń";
   else if (a && isShape(a.Kind)) t = "<b>Zaznaczone: " + KIND_LABEL[a.Kind] + "</b> · kolor, grubość i wypełnienie z boku · dwuklik albo <kbd>F2</kbd> – napis · <kbd>Delete</kbd> usuń";
   else if (a && isLayer(a.Kind)) t = "<b>Zaznaczone: " + KIND_LABEL[a.Kind] + "</b> · <kbd>V</kbd> i przeciągnij – przesuń · <kbd>Delete</kbd> usuń";
   else if (a) t = "<b>Zaznaczone: " + KIND_LABEL[a.Kind] + (a.Number ? " " + a.Number : "") + "</b> · <kbd>Alt+R</kbd><kbd>O</kbd><kbd>G</kbd> kolor / status · prawy przycisk – przesuń · <kbd>Delete</kbd> usuń";
   else if (S.move) t = "<b>Zaznacz:</b> " + PICK_TIP;
   else {
-    const x = TOOLS.concat(SHAPES).find(x => x.k === S.tool);
+    const x = TOOLS.concat(SHAPES, MARKER).find(x => x.k === S.tool);
     t = "<b>" + x.label + ":</b> " + x.tip.replace(/\.$/, "") + " · <kbd>Enter</kbd> kopiuj do AI";
   }
   if (document.activeElement && document.activeElement.tagName === "TEXTAREA") t = "<b>Opis:</b> <kbd>Enter</kbd> gotowe · drugi <kbd>Enter</kbd> kopiuj do AI";
@@ -625,7 +656,7 @@ function snapVertex(p, self) {
 function layout(items) {
   const byId = new Map(items.filter(a => a.Id).map(a => [a.Id, a]));
   for (const a of items) {
-    if (a.Kind === K.Polyline) {
+    if (a.Kind === K.Polyline || a.Kind === K.Highlight) {
       const x = a.Points.map(p => p.X), y = a.Points.map(p => p.Y);
       a.A = { X: Math.min(...x), Y: Math.min(...y) }; a.B = { X: Math.max(...x), Y: Math.max(...y) }; continue;
     }
@@ -786,6 +817,10 @@ function arrowHead(tip, from, h) {
   return { X: x, Y: y };
 }
 function drawShape(a) {
+  if (a.Kind === K.Highlight) {                                    // uwaga tylko w tekście dla AI – na obrazie zasłoniłaby słowa
+    ctx.globalAlpha = HL_ALPHA; ctx.lineWidth = hw(a); ctx.beginPath();
+    a.Points.forEach((p, i) => i ? ctx.lineTo(p.X, p.Y) : ctx.moveTo(p.X, p.Y)); ctx.stroke(); ctx.globalAlpha = 1; return;
+  }
   const r = R(a), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
   ctx.fillStyle = a.Color;
   if (isLine(a.Kind)) {
@@ -865,6 +900,7 @@ function bounds(a) {
     case K.Step: return { x: a.A.X - r, y: a.A.Y - r, w: 2 * r, h: 2 * r };
     case K.Text: { ctx.font = F(u * 1.3, 11, true); return { x: a.A.X - 3, y: a.A.Y - 2, w: ctx.measureText(a.Note || "…").width + 6, h: 22 * u }; }
     case K.Bubble: { const b = bubbleRect(a); const x = Math.min(b.x, a.A.X - r), y = Math.min(b.y, a.A.Y - r); return { x, y, w: Math.max(b.x + b.w, a.A.X + r) - x, h: Math.max(b.y + b.h, a.A.Y + r) - y }; }
+    case K.Highlight: { const q = R(a), m = hw(a) / 2; return { x: q.x - m, y: q.y - m, w: q.w + 2 * m, h: q.h + 2 * m }; }
     case K.Line: case K.PlainArrow: case K.DoubleArrow: case K.Polyline: {
       const p = pathOf(a), x = Math.min(...p.map(q => q.X)) - r / 2, y = Math.min(...p.map(q => q.Y)) - r / 2;
       return { x, y, w: Math.max(...p.map(q => q.X)) + r / 2 - x, h: Math.max(...p.map(q => q.Y)) + r / 2 - y };
@@ -882,6 +918,7 @@ function grips(a) {
 let snapHint = null;             // gdzie jest kursor, gdy rysujemy lub przeciągamy koniec strzałki
 let draft = null, band = null;   // band: przeciągany prostokąt zaznaczenia
 function render() {
+  flat = null;
   if (!S.img) return;
   numberItems();
   if (draft) draft.Number = draft.link >= 0 && S.items[draft.link] ? S.items[draft.link].Number   // dołączana do istniejącego numeru
@@ -949,8 +986,8 @@ function inPolygon(p, v) {
   return on;
 }
 function hitShape(a, p, tol) {
-  if (isLine(a.Kind) || a.Kind === K.Polyline) {
-    const t = pathOf(a);
+  if (isLine(a.Kind) || a.Kind === K.Polyline || a.Kind === K.Highlight) {
+    const t = pathOf(a); if (a.Kind === K.Highlight) tol = Math.max(tol, hw(a) / 2);
     if (t.some((q, i) => i > 0 && segDist(p, t[i - 1], q) <= tol)) return 2;
     return a.Closed && inPolygon(p, a.Points) ? (a.Fill ? 2 : 1) : 0;
   }
@@ -1048,6 +1085,7 @@ cv.addEventListener("pointerdown", e => {
     v[v.length - 1] = n.q; if (n.close) endPoly(true); else { v.push({ ...n.q }); render(); }
     return;
   }
+  if (S.pick && e.button === 0) { takeColor(p, e.shiftKey); return; }
   if (S.cut && e.button === 0) {
     if (S.area && inRect(p, S.area, 0)) drag = { lift: true, copy: e.ctrlKey, last: p };
     else { S.area = null; select(-1); drag = { band: inImage(p) }; }
@@ -1069,9 +1107,10 @@ cv.addEventListener("pointerdown", e => {
     render(); hint(); syncNoteSel(); return;
   }
   if (e.button !== 0) return;
-  draft = { Kind: S.tool, A: p, B: p, Color: S.color, Note: "", Number: 0 };
+  draft = { Kind: S.tool, A: p, B: p, Color: drawColor(), Note: "", Number: 0 };
   if (hasWidth(S.tool)) draft.Width = S.width;
-  if (isShape(S.tool) && !isLine(S.tool)) draft.Fill = S.fill;
+  if (S.tool === K.Highlight) draft.Points = [p];
+  else if (isShape(S.tool) && !isLine(S.tool)) draft.Fill = S.fill;
   if (isLine(S.tool)) { if (S.route) draft.Route = S.route; putEnd(draft, "A", p); draft.B = { ...draft.A }; }
   if (S.tool === K.Arrow) putEnd(draft, "B", p);
   if (S.tool === K.Polyline) { const q = snapVertex(p, draft); select(-1); draft.Points = [q, { ...q }]; syncNoteSel(); render(); hint(); return; }
@@ -1080,7 +1119,8 @@ cv.addEventListener("pointerdown", e => {
 });
 cv.addEventListener("pointermove", e => {
   const p = toImg(e);
-  const wires = !S.move && !S.cut && (isLine(S.tool) || S.tool === K.Arrow || S.tool === K.Polyline), was = snapHint;
+  if (S.pick && !drag) { showLoupe(p, e.clientX, e.clientY); return; }
+  const wires = !S.move && !S.cut && !S.pick && (isLine(S.tool) || S.tool === K.Arrow || S.tool === K.Polyline), was = snapHint;
   const end = drag && drag.i !== undefined && !drag.many && S.items[drag.i] && (/^P/.test(drag.grip) || (drag.grip === "B" && connects(S.items[drag.i])) || (drag.grip === "A" && isLine(S.items[drag.i].Kind)));
   // numer strzałki zostaje tam, gdzie go puścisz – łapie się tylko grot
   snapHint = S.settings.snap && (end || (wires && !(drag && drag.i !== undefined) && !(draft && draft.Kind === K.Arrow))) ? p : null;
@@ -1119,7 +1159,11 @@ cv.addEventListener("pointermove", e => {
   }
   if (!draft) return;
   const st = drag.start; let q = p;
-  if (draft.Kind === K.Step || draft.Kind === K.Text) draft.A = q;
+  if (draft.Kind === K.Highlight) {
+    const l = draft.Points[draft.Points.length - 1];
+    if (e.shiftKey) draft.Points = [st, constrain(st, q, true)]; else if (Math.hypot(q.X - l.X, q.Y - l.Y) >= 3 * S.unit) draft.Points.push(q);
+  }
+  else if (draft.Kind === K.Step || draft.Kind === K.Text) draft.A = q;
   else if (isLine(draft.Kind)) putEnd(draft, "B", e.shiftKey ? constrain(draft.A, q, true) : q);
   else if (draft.Kind === K.Bubble) { if (Math.hypot(q.X - st.X, q.Y - st.Y) > 8) { if (e.shiftKey) q = constrain(st, q, true); draft.B = q; } }
   else if (draft.Kind === K.Arrow) {
@@ -1152,7 +1196,8 @@ cv.addEventListener("pointerup", e => {
     S.multi = keep; render(); hint(); return;
   }
   drag = null; if (!draft) return;
-  const d = draft; draft = null; const r = R(d);
+  const d = draft; draft = null; if (d.Kind === K.Highlight) layout([d]);
+  const r = R(d);
   const point = d.Kind === K.Step || d.Kind === K.Text || d.Kind === K.Bubble;
   if (!point && r.w < 4 && r.h < 4) { render(); return; }
   snapshot(); normalize(d);
@@ -1208,7 +1253,7 @@ function paste() {
   if (!S.clip) return;
   snapshot(); S.area = null; S.clip.n++;
   // każde wklejenie trochę dalej, ale zawsze w obrębie zrzutu
-  const b = S.clip.items.map(a => R(isArea(a.Kind) || isLine(a.Kind) || a.Kind === K.Polyline || a.Kind === K.Arrow || a.Kind === K.Bubble ? a : { A: a.A, B: a.A }));
+  const b = S.clip.items.map(a => R(isArea(a.Kind) || isLine(a.Kind) || a.Kind === K.Polyline || a.Kind === K.Highlight || a.Kind === K.Arrow || a.Kind === K.Bubble ? a : { A: a.A, B: a.A }));
   const x = Math.min(...b.map(r => r.x)), y = Math.min(...b.map(r => r.y)), x2 = Math.max(...b.map(r => r.x + r.w)), y2 = Math.max(...b.map(r => r.y + r.h));
   const step = 16 * S.unit * S.clip.n, fit = (lo, hi, max) => Math.round(hi + step <= max ? step : lo - step >= 0 ? -step : Math.max(-lo, Math.min(0, max - hi)));
   addCopies(S.clip.items, fit(x, x2, S.w), fit(y, y2, S.h)); setMove(); finishEdit();
@@ -1275,7 +1320,7 @@ function extend(sides, sign) {
   $("sheet").appendChild(b);
 });
 function setWidth(w) { S.width = w; if (poly()) draft.Width = w; restyle(a => hasWidth(a.Kind) && lw(a) !== w, a => a.Width = w); }
-function setFill(f) { S.fill = f; if (poly()) draft.Fill = f; restyle(a => isShape(a.Kind) && !isLine(a.Kind) && (a.Fill || 0) !== f, a => a.Fill = f); }
+function setFill(f) { S.fill = f; if (poly()) draft.Fill = f; restyle(a => isShape(a.Kind) && !isLine(a.Kind) && a.Kind !== K.Highlight && (a.Fill || 0) !== f, a => a.Fill = f); }
 /** Zmiana wyglądu zaznaczonych (jeden krok cofania); bez zaznaczenia zmienia tylko następny rysunek. */
 function restyle(need, apply) {
   const list = selected().map(i => S.items[i]).filter(need);
@@ -1311,7 +1356,7 @@ function rebuildNotes() {
     const many = groupOf(a).length;
     const st = S.settings.colorStatus && a.Number > 0 && statusOf(a.Color);
     const el = document.createElement("div"); el.className = "note" + (i === S.sel ? " sel" : ""); el.dataset.i = i;
-    el.innerHTML = '<div class="num"></div><div class="body"><div class="meta"></div><textarea rows="1" placeholder="' + (isShape(a.Kind) ? "Napis na kształcie" : "Co poprawić? (pełne zdanie)") + '"></textarea></div><button class="del" title="Usuń">×</button>';
+    el.innerHTML = '<div class="num"></div><div class="body"><div class="meta"></div><textarea rows="1" placeholder="' + (a.Kind === K.Highlight ? "Uwaga do zakreślenia (tylko w tekście dla AI)" : isShape(a.Kind) ? "Napis na kształcie" : "Co poprawić? (pełne zdanie)") + '"></textarea></div><button class="del" title="Usuń">×</button>';
     const num = el.querySelector(".num"); num.style.background = a.Color; if (pale(a.Color)) { num.style.color = "#111"; num.style.boxShadow = "inset 0 0 0 1.5px #111"; } num.textContent = a.Number || "•";
     const meta = el.querySelector(".meta"); meta.style.color = pale(a.Color) ? "" : a.Color; meta.textContent = (st ? st + " · " : "") + KIND_LABEL[a.Kind] + (many > 1 ? " · " + many + " wskazania" : "");
     const inp = el.querySelector("textarea"); inp.value = a.Note || ""; inp.dataset.i = i; requestAnimationFrame(() => grow(inp));
@@ -1349,21 +1394,84 @@ function changed(structure, typing) {
   clearTimeout(stateTimer); stateTimer = setTimeout(() => send({ t: "state", ...stateMsg() }), 120);
 }
 function rebuildNotesKeep() { const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.i : null; rebuildNotes(); if (f != null) focusNote(+f); }
-function stateMsg() { numberItems(); layout(S.items); for (const a of S.items) a.Group = a.Group || 0; for (const a of S.items) for (const p of [a.A, a.B, ...(a.Points || [])]) { p.X = Math.round(p.X); p.Y = Math.round(p.Y); } return { annotations: S.items, kind: S.kind, title: $("title").value.trim(), project: S.project, pad: S.ext, original: S.original }; }
+function stateMsg() { numberItems(); layout(S.items); for (const a of S.items) a.Group = a.Group || 0; for (const a of S.items) for (const p of [a.A, a.B, ...(a.Points || [])]) { p.X = Math.round(p.X); p.Y = Math.round(p.Y); } return { annotations: S.items, kind: S.kind, title: $("title").value.trim(), project: S.project, pad: S.ext, original: S.original && !S.textOnly, textOnly: S.textOnly }; }
 function recolor(hex) {
-  S.color = hex; if (poly()) draft.Color = hex; send({ t: "setting", key: "lastColor", value: String(hex) });
+  const a = S.items[S.sel];
+  if (a ? a.Kind === K.Highlight : marking()) S.marker = hex; else { S.color = hex; if (poly()) draft.Color = hex; send({ t: "setting", key: "lastColor", value: String(hex) }); }
   const list = [...new Set(selected().flatMap(i => groupOf(S.items[i])))].filter(a => a.Kind !== K.Patch && a.Kind !== K.Blur && a.Color !== hex);
   if (list.length) { snapshot(); for (const m of list) m.Color = hex; render(); rebuildNotesKeep(); changed(false, true); }
   refreshToolbar();
 }
-function trim() { endPoly(); clearTimeout(stateTimer); send({ t: "trim", ...stateMsg() }); }
-function finish(mode) { endPoly(); clearTimeout(stateTimer); send({ t: "finish", mode, ...stateMsg() }); }
+function trim() { if (busy()) return; endPoly(); clearTimeout(stateTimer); send({ t: "trim", ...stateMsg() }); }
+function finish(mode) { if (redacting) { redacting.then = () => finish(mode); toast("Jeszcze szukam danych do zamazania…"); return; } endPoly(); clearTimeout(stateTimer); send({ t: "finish", mode, ...stateMsg() }); }
 /** Zamknięcie bez zapisu: najpierw ostatni stan (program trzyma go w szkicu), potem zamknij. */
 function cancel() { clearTimeout(stateTimer); send({ t: "state", ...stateMsg() }); send({ t: "cancel" }); }
 /** Enter w polu opisu: opis gotowy, wracamy do rysowania; dopiero kolejny Enter kopiuje do AI. */
 function doneTyping() {
   document.activeElement.blur(); stage.focus(); hint();
   toast("Opis gotowy · Enter jeszcze raz – kopiuj do AI");
+}
+
+// ================= próbnik koloru =================
+let flat = null;                 // zrzut bez znaczników (z przeniesieniami i rozmyciem); render() go unieważnia
+function flatCtx() {
+  if (!flat) { const c = document.createElement("canvas"); c.width = S.w; c.height = S.h; flat = c.getContext("2d", { willReadFrequently: true }); drawLayers(flat, S.items); }
+  return flat;
+}
+function colorAt(p) {
+  const x = Math.max(0, Math.min(S.w - 1, p.X)), y = Math.max(0, Math.min(S.h - 1, p.Y)), d = flatCtx().getImageData(x, y, 1, 1).data;
+  return "#" + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+function hideLoupe() { $("loupe").classList.remove("show"); }
+function showLoupe(p, cx, cy) {
+  const el = $("loupe"), g = el.querySelector("canvas").getContext("2d"), hex = colorAt(p);
+  g.imageSmoothingEnabled = false; g.fillStyle = "#323439"; g.fillRect(0, 0, 99, 99);
+  g.drawImage(flatCtx().canvas, p.X - 5, p.Y - 5, 11, 11, 0, 0, 99, 99);          // 11 × 11 pikseli, każdy 9 × 9
+  g.lineWidth = 1; g.strokeStyle = "#fff"; g.strokeRect(43.5, 43.5, 12, 12); g.strokeStyle = "#E5262B"; g.strokeRect(44.5, 44.5, 10, 10);
+  el.querySelector("i").style.background = hex; el.querySelector("span").textContent = hex; el.classList.add("show");
+  const w = el.offsetWidth, h = el.offsetHeight;
+  el.style.left = (cx + 20 + w > innerWidth ? cx - 20 - w : cx + 20) + "px"; el.style.top = (cy + 20 + h > innerHeight ? cy - 20 - h : cy + 20) + "px";
+}
+cv.addEventListener("pointerleave", hideLoupe);
+/** Zaznaczona uwaga albo kształt z napisem, do których dopisujemy kolor; -1 = nowy numer. */
+function pickTarget() {
+  const a = S.items[S.sel]; if (!a || selected().length > 1) return -1;
+  return NUMBERED.includes(a.Kind) || (a.Note && a.Note.trim() && !isLayer(a.Kind)) ? headOf(S.sel) : -1;
+}
+function takeColor(p, own) {
+  const hex = colorAt(p), i = own ? -1 : pickTarget(); snapshot();
+  if (i >= 0) { const a = S.items[i], t = (a.Note || "").trim(); a.Note = t ? t + (/#[0-9A-F]{6}$/i.test(t) ? ", " : " ") + hex : "kolor " + hex; }
+  else { S.items.push({ Kind: K.Step, A: p, B: { ...p }, Color: S.color, Note: "kolor " + hex, Number: 0 }); select(-1); }   // bez zaznaczenia: następny klik to następny numer
+  render(); changed(true); syncNoteSel();
+  toast(hex + (i >= 0 ? " dopisany do opisu" : " · uwaga " + S.items[S.items.length - 1].Number));
+}
+
+// ================= tekst ze zrzutu i zamazywanie danych (czyta program) =================
+function waitText() { const el = $("ocrText"); el.textContent = "Czytam tekst…"; el.classList.add("wait"); }
+function showText(m) {
+  if (m.error) { S.textOnly = false; refreshSize(); changed(false, true); toast(m.error, 5000); return; }
+  if (!S.textOnly) return;
+  const el = $("ocrText"); el.classList.toggle("wait", !m.text); el.textContent = m.text || "Na tym zrzucie nie widać tekstu.";
+}
+let redacting = null, redactId = 0;   // trwające szukanie danych; Enter w tym czasie czeka, żeby nic nie wyszło bez zamazania
+function busy() { if (redacting) toast("Jeszcze szukam danych do zamazania…"); return !!redacting; }
+function redact() {
+  if (busy()) return;
+  endPoly(); clearTimeout(stateTimer);
+  redacting = { id: ++redactId, img: S.img, ext: S.ext.slice(), then: null };
+  toast("Szukam e-maili i telefonów…", 8000); send({ t: "redact", id: redactId, ...stateMsg() });
+}
+const count = (n, one, few, many) => n + " " + (n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
+function redacted(m) {
+  const job = redacting; if (!job || m.id !== job.id) return;
+  redacting = null;
+  if (m.error || job.img !== S.img) { toast(m.error || "Zrzut zmienił się w trakcie szukania – kliknij jeszcze raz.", 5000); return; }   // Enter nie wysyła: nic nie zamazano
+  const dx = S.ext[0] - job.ext[0], dy = S.ext[1] - job.ext[1];     // w międzyczasie dodane tło
+  const fresh = m.rects.map(([x, y, w, h]) => ({ x: x + dx, y: y + dy, w, h })).filter(r => !S.items.some(a => a.Kind === K.Blur && inside({ x: r.x + 4, y: r.y + 4, w: r.w - 8, h: r.h - 8 }, R(a))));
+  if (fresh.length) { snapshot(); for (const r of fresh) S.items.push(item(K.Blur, r.x, r.y, r.w, r.h)); select(-1); render(); changed(true); }
+  const found = [m.mails && count(m.mails, "e-mail", "e-maile", "e-maili"), m.phones && count(m.phones, "telefon", "telefony", "telefonów")].filter(Boolean).join(" i ");
+  toast(!found ? "Nie znalazłem e-maili ani telefonów – sprawdź sam obraz" : fresh.length ? "Zamazane: " + found + " · sprawdź, czy nic nie zostało" : "Już zamazane: " + found, 4000);
+  if (job.then) job.then();
 }
 
 // ================= panel =================
@@ -1385,11 +1493,12 @@ function fillKinds() {
 $("title").oninput = () => changed(false, true);
 document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => finish(b.dataset.mode));
 document.querySelectorAll("#size button").forEach(b => b.onclick = () => { S.settings.agentSmall = b.dataset.v === "small"; send({ t: "setting", key: "agentSmall", value: String(S.settings.agentSmall) }); refreshSize(); changed(false, true); });
+$("textOnly").onclick = () => { S.textOnly = !S.textOnly; if (S.textOnly) waitText(); refreshSize(); changed(false, true); stage.focus(); };
 $("original").onclick = () => { S.original = !S.original; refreshSize(); changed(false, true); stage.focus(); };
 document.querySelectorAll(".switch").forEach(el => el.onclick = () => toggle(el.dataset.sw));
 document.querySelectorAll("[data-act]").forEach(b => b.onclick = () => step(b.dataset.act === "prev" ? -1 : 1));
 /** Strzałka = następne zdjęcie, bez pytania: zmienione uwagi program zapisuje sam (wrócisz do nich strzałką). */
-function step(dir) { endPoly(); clearTimeout(stateTimer); send({ t: "step", dir, dirty: S.dirty, ...stateMsg() }); }
+function step(dir) { if (busy()) return; endPoly(); clearTimeout(stateTimer); send({ t: "step", dir, dirty: S.dirty, ...stateMsg() }); }
 function toggle(k) {
   S.settings[k] = !S.settings[k]; send({ t: "setting", key: k, value: String(S.settings[k]) }); refreshSwitches();
   if (k === "colorStatus") rebuildNotesKeep();
@@ -1407,13 +1516,16 @@ function refreshSize() {
   b[0].classList.toggle("on", S.settings.agentSmall); b[1].classList.toggle("on", !S.settings.agentSmall);
   b[0].querySelector("small").textContent = S.agent.w + "×" + S.agent.h + " · ≈" + tok(S.agent.w, S.agent.h) + " tok.";
   b[1].querySelector("small").textContent = same ? "bez różnicy" : S.w + "×" + S.h + " · ≈" + tok(S.w, S.h) + " tok.";
+  document.body.classList.toggle("textonly", S.textOnly);
+  const x = $("textOnly"); x.classList.toggle("on", S.textOnly); x.setAttribute("aria-checked", S.textOnly);
   const o = $("original"), size = S.settings.agentSmall ? S.agent : S;
-  o.classList.toggle("on", S.original); o.setAttribute("aria-checked", S.original); o.querySelector("small").textContent = "+ ≈" + tok(size.w, size.h) + " tok.";
+  o.classList.toggle("on", S.original && !S.textOnly); o.setAttribute("aria-checked", S.original && !S.textOnly); o.querySelector("small").textContent = "+ ≈" + tok(size.w, size.h) + " tok.";
   b[0].parentElement.title = "Zrzut zawsze zapisuje się w pełnej rozdzielczości – tu wybierasz, co trafi do schowka." + (same ? " Przy tym zrzucie nie ma czego zmniejszać." : "");
 }
 function showTokens(t) {
   if (t.agent) { S.agent = t.agent; refreshSize(); }
-  $("tokens").innerHTML = "<span>Razem dla AI ≈ <b>" + t.total + "</b> tok.</span><span>obraz ≈ " + t.img + " · tekst ≈ " + t.txt + "</span>"; }
+  $("textOnly").querySelector("small").textContent = S.textOnly ? "≈" + t.txt + " tok." : "";
+  $("tokens").innerHTML = S.textOnly ? "<span>Razem dla AI ≈ <b>" + t.total + "</b> tok.</span><span>bez obrazu</span>" : "<span>Razem dla AI ≈ <b>" + t.total + "</b> tok.</span><span>obraz ≈ " + t.img + " · tekst ≈ " + t.txt + "</span>"; }
 
 // ================= okienka =================
 function modal(title, bodyHtml, acts) {
@@ -1427,7 +1539,7 @@ function ask(title, label, ok) {
   modal(title, '<div style="font-size:13px;color:var(--muted);margin-bottom:6px">' + label + '</div><input type="text" id="mInput">', [["Anuluj", false], ["OK", true, () => ok($("mInput").value)]]);
   const i = $("mInput"); i.focus(); i.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); closeModal(); ok(i.value); } };
 }
-function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 1800); }
+function toast(t, ms) { const el = $("toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), ms || 1800); }
 
 // ================= klawisze =================
 document.addEventListener("keydown", e => {
@@ -1465,12 +1577,14 @@ document.addEventListener("keydown", e => {
     e.preventDefault();
     if (typing) { document.activeElement.blur(); stage.focus(); return; }
     if (S.area) { S.area = null; render(); hint(); return; }
+    if (S.pick) { setTool(S.tool); return; }
     if (!S.items.length) cancel();
     else modal("Zamknąć bez zapisu?", '<div style="font-size:13px;color:var(--muted)">Uwagi zostaną w szkicu – wrócisz do nich skrótem zrzutu, potem <kbd style="background:#eef0f2;color:var(--muted)">Ctrl+Z</kbd>.</div>', [["Wróć", false], ["Zamknij", true, cancel]]);
     return;
   }
   if (typing || e.ctrlKey || e.altKey || e.metaKey) return;
-  const map = { V: setMove, W: setCut, G: toggleSnap, O: reverse, R: () => setTool(K.Box), A: () => setTool(K.Arrow), N: () => setTool(K.Step), B: () => setTool(K.Bubble), T: () => setTool(K.Text), M: () => setTool(K.Blur), P: trim };
+  if (k === "M" && e.shiftKey) { e.preventDefault(); redact(); return; }
+  const map = { V: setMove, W: setCut, H: () => setTool(K.Highlight), K: setPick, G: toggleSnap, O: reverse, R: () => setTool(K.Box), A: () => setTool(K.Arrow), N: () => setTool(K.Step), B: () => setTool(K.Bubble), T: () => setTool(K.Text), M: () => setTool(K.Blur), P: trim };
   const shape = SHAPES.find(x => x.key === k); if (shape) { e.preventDefault(); setTool(shape.k); return; }
   if (map[k]) { e.preventDefault(); map[k](); return; }
   if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); step(e.key === "ArrowLeft" ? -1 : 1); return; }
@@ -1504,7 +1618,7 @@ async function onHost(m) {
     case "init":
       applyBrand(m.brand); S.palette = m.palette; S.kinds = m.kinds; S.kind = m.kind || 0; S.projects = m.projects || []; S.project = m.project || "";
       Object.assign(S.settings, m.settings); S.color = m.settings.lastColor || S.palette[0].hex;
-      $("title").value = m.title || ""; S.original = !!m.original;
+      $("title").value = m.title || ""; S.original = !!m.original; S.textOnly = !!m.textOnly; if (S.textOnly) waitText(); redacting = null;
       buildToolbar(); fillProjects(); fillKinds(); refreshSwitches();
       await loadImage(m.image);
       $("browse").classList.toggle("show", !!m.browse); if (m.browse) $("browsePos").textContent = (m.browse.index + 1) + " / " + m.browse.count;
@@ -1512,12 +1626,14 @@ async function onHost(m) {
     case "image":
       await loadImage(m.image, !m.image.annotations);
       if (m.image.annotations) { S.items = m.image.annotations; S.undo = []; S.redo = []; render(); rebuildNotes(); }
-      if (m.title !== undefined) { $("title").value = m.title; S.kind = m.kind || 0; S.original = !!m.original; fillKinds(); refreshSize(); }
+      if (m.title !== undefined) { $("title").value = m.title; S.kind = m.kind || 0; S.original = !!m.original; S.textOnly = !!m.textOnly; if (S.textOnly) waitText(); fillKinds(); refreshSize(); }
       if (m.browse) $("browsePos").textContent = (m.browse.index + 1) + " / " + m.browse.count;
       changed(false, true); if (m.image.annotations) S.dirty = false; break;
     case "tokens": showTokens(m); break;
-    case "clear": S.img = null; S.items = []; select(-1); S.area = null; S.clip = null; S.edit = null; S.undo = []; S.redo = []; patches.clear(); ctx.clearRect(0, 0, cv.width, cv.height); $("notes").innerHTML = ""; closeModal(); break;
+    case "clear": S.img = null; S.items = []; select(-1); S.area = null; S.clip = null; S.edit = null; S.undo = []; S.redo = []; patches.clear(); S.textOnly = false; redacting = null; $("ocrText").textContent = ""; if (S.pick) setMode(false, false); ctx.clearRect(0, 0, cv.width, cv.height); $("notes").innerHTML = ""; closeModal(); break;
     case "toast": toast(m.text); break;
+    case "ocr": showText(m); break;
+    case "redact": redacted(m); break;
   }
 }
 if (host) { host.addEventListener("message", e => onHost(e.data)); send({ t: "ready" }); }

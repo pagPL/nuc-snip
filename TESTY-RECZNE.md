@@ -14,6 +14,7 @@ Zaznaczaj [x]. Najpierw `zbuduj.bat` (testy automatyczne rdzenia muszą przejś�
 - [ ] Start programu bez dymka „działa”.
 - [ ] Klik w okno ➜ edytor z dokładnie tym oknem (bez cienia/pustych pasów).
 - [ ] Przeciągnięcie ➜ edytor z zaznaczonym obszarem. Esc w nakładce anuluje.
+- [ ] Ctrl + przeciągnięcie ➜ dowolny kształt, poza nim biało. Prostokąt i klik w okno działają jak dotąd.
 - [ ] Ekran 100% i (jeśli jest) monitor 125/150% – obraz ostry, kadr się zgadza na obu.
 
 ## Edytor
@@ -31,6 +32,10 @@ Zaznaczaj [x]. Najpierw `zbuduj.bat` (testy automatyczne rdzenia muszą przejś�
 - [ ] W: zaznaczony kawałek zrzutu da się przenieść; w zapisanym PNG wygląda tak samo jak w edytorze.
 - [ ] Zapisany zrzut z przeniesionym fragmentem otwarty ponownie (Ctrl+Z przy zrzucie) ma ten fragment na miejscu.
 - [ ] Na dole liczba tokenów (obraz + tekst).
+- [ ] „Tylko tekst, bez obrazu”: po chwili widać odczytany tekst (polskie znaki!), Enter ➜ Ctrl+V wkleja sam tekst z `[1]` przy uwagach.
+- [ ] Shift+M na zrzucie z e-mailem i telefonem: oba zamazane, kwoty i daty nie; Ctrl+Z zdejmuje.
+- [ ] Rozmyte słowo w „tylko tekst” to `[ukryte]`.
+- [ ] K: lupa z kodem koloru, klik dodaje uwagę z kodem. H: zakreślenie w zapisanym PNG wygląda jak w edytorze.
 
 ## Zapis i schowek
 - [ ] Enter ➜ w folderze zrzutów Windows są PNG z adnotacjami i `.md` o tej samej nazwie.

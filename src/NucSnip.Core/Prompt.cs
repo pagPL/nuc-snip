@@ -13,7 +13,7 @@ namespace NucSnip.Core
     {
         public static string Header(Snip s)
         {
-            var parts = new List<string> { "[zrzut]" };
+            var parts = new List<string> { s.TextOnly ? "[tekst ze zrzutu, bez obrazu]" : "[zrzut]" };
             if (!string.IsNullOrWhiteSpace(s.Project)) parts.Add("projekt: " + s.Project.Trim());
             string win = WindowLabel(s);
             if (win.Length > 0) parts.Add("okno: " + win);
@@ -27,11 +27,15 @@ namespace NucSnip.Core
 
         static string WindowLabel(Snip s)
         {
-            string app = (s.AppName ?? "").Trim(), title = (s.WindowTitle ?? "").Trim();
+            string app = (s.AppName ?? "").Trim(), title = Safe(s, s.WindowTitle);
             if (title.Length > 80) title = title.Substring(0, 77) + "…";
             if (app.Length > 0 && title.Length > 0) return app + " „" + title + "”";
             return app.Length > 0 ? app : (title.Length > 0 ? "„" + title + "”" : "");
         }
+
+        /// <summary>Gdy na zrzucie coś zamazano, e-mail i telefon znikają też z tytułu okna (np. „Skrzynka – jan@firma.pl”).</summary>
+        public static string Safe(Snip s, string text) =>
+            (s.Annotations != null && s.Annotations.Any(a => a.Kind == AnnotationKind.Blur) ? Pii.Mask(text) : text ?? "").Trim();
 
         /// <summary>„plik: C:\…\Budżet.xlsx · arkusz: Dane · zaznaczenie: B2:D10” – Claude wie, którego pliku i miejsca dotyczy zrzut.</summary>
         public static string DocumentLine(Snip s)
@@ -51,7 +55,7 @@ namespace NucSnip.Core
             for (int i = 0; i < s.Parts.Count; i++)
             {
                 string n = s.Parts.Count == 2 ? names[i] : (i + 1).ToString(CultureInfo.InvariantCulture);
-                string d = (s.Parts[i] ?? "").Trim();
+                string d = Safe(s, s.Parts[i]);
                 items.Add(d.Length > 0 ? n + ": " + d : n);
             }
             return s.Parts.Count + " zrzuty " + (s.PartsSideBySide ? "obok siebie" : "jeden pod drugim") + " – " + string.Join(", ", items);
@@ -147,6 +151,7 @@ namespace NucSnip.Core
             if (PartsLine(s).Length > 0) sb.AppendLine(PartsLine(s));
             if (!string.IsNullOrWhiteSpace(s.Title)) sb.AppendLine(s.Title.Trim());
             foreach (var l in NoteLines(s)) sb.AppendLine(l);
+            AppendText(sb, s);
             return sb.ToString().TrimEnd();
         }
 
@@ -157,11 +162,14 @@ namespace NucSnip.Core
         {
             var sb = new StringBuilder();
             sb.AppendLine(Header(s));
-            sb.AppendLine("@" + fullPath + "   (" + (agentCopy ? s.AgentWidth + "×" + s.AgentHeight : s.Width + "×" + s.Height) + ")");
+            // sam tekst: ścieżka bez „@”, żeby agent nie wczytał obrazu od razu, a w razie potrzeby wiedział, gdzie jest
+            if (s.TextOnly) sb.AppendLine("obraz, tylko gdy tekst nie wystarczy: " + fullPath);
+            else sb.AppendLine("@" + fullPath + "   (" + (agentCopy ? s.AgentWidth + "×" + s.AgentHeight : s.Width + "×" + s.Height) + ")");
             if (originalPath != null) sb.AppendLine("@" + originalPath + "   (oryginał bez oznaczeń)");
             if (PartsLine(s).Length > 0) sb.AppendLine(PartsLine(s));
             if (!string.IsNullOrWhiteSpace(s.Title)) sb.AppendLine(s.Title.Trim());
             foreach (var l in NoteLines(s)) sb.AppendLine(l);
+            AppendText(sb, s);
             return sb.ToString().TrimEnd();
         }
 
@@ -190,7 +198,24 @@ namespace NucSnip.Core
                 sb.AppendLine("## Uwagi");
                 foreach (var l in lines) sb.AppendLine(l);
             }
+            if (s.TextOnly && !string.IsNullOrWhiteSpace(s.OcrText))
+            {
+                sb.AppendLine();
+                sb.AppendLine("## Tekst ze zrzutu");
+                sb.AppendLine(s.OcrText.Trim());
+            }
             return sb.ToString();
+        }
+
+        /// <summary>Tekst rozpoznany na zrzucie, z krótkim wyjaśnieniem znaków, które w nim są.</summary>
+        static void AppendText(StringBuilder sb, Snip s)
+        {
+            if (!s.TextOnly || string.IsNullOrWhiteSpace(s.OcrText)) return;
+            var key = new List<string>();
+            if (s.Annotations.Any(a => a.Number > 0 && s.OcrText.Contains("[" + a.Number + "]"))) key.Add("[1] = miejsce uwagi 1");
+            if (s.Annotations.Any(a => a.Kind == AnnotationKind.Highlight) && s.OcrText.Contains("==")) key.Add("==zakreślone==");
+            sb.AppendLine("tekst" + (key.Count > 0 ? " (" + string.Join(", ", key) + ")" : "") + ":");
+            sb.AppendLine(s.OcrText.Trim());
         }
 
         /// <summary>Ścieżka w linku Markdown – spacje jako %20.</summary>

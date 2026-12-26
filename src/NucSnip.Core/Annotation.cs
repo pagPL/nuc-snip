@@ -6,6 +6,7 @@ namespace NucSnip.Core
     /// <summary>
     /// Rodzaje adnotacji na zrzucie. Numery trafiają do plików .snip – nowe dopisujemy tylko na końcu.
     /// Od Rect do DoubleArrow oraz Polyline: zwykłe kształty z bocznego paska (bez numeru, napis w środku opcjonalny).
+    /// Highlight = zakreślacz: odręczna, półprzezroczysta linia (Points), też bez numeru.
     /// Erase = zamalowane miejsce po wyciętym fragmencie zrzutu, Patch = fragment zrzutu wstawiony w inne miejsce.
     /// </summary>
     public enum AnnotationKind
@@ -13,7 +14,8 @@ namespace NucSnip.Core
         Box, Arrow, Step, Bubble, Text, Blur,
         Rect, RoundRect, Ellipse, Diamond, Triangle, Line, PlainArrow, DoubleArrow,
         Erase, Patch,
-        Polyline
+        Polyline,
+        Highlight
     }
 
     /// <summary>Przebieg linii i strzałek: prosty, łamany pod kątem prostym, łukowy (Points = 4 punkty krzywej Béziera).</summary>
@@ -84,12 +86,14 @@ namespace NucSnip.Core
 
         public const int DefaultWidth = 3;
         public int LineWidth => Width > 0 ? Width : DefaultWidth;
+        /// <summary>Szerokość zakreślacza w punktach: przy zwykłej grubości 3 zakrywa jedną linijkę tekstu.</summary>
+        public int HighlightWidth => 8 + 4 * LineWidth;
 
         /// <summary>Zwykły kształt z bocznego paska (bez numeru).</summary>
-        public bool IsShape => (Kind >= AnnotationKind.Rect && Kind <= AnnotationKind.DoubleArrow) || Kind == AnnotationKind.Polyline;
+        public bool IsShape => (Kind >= AnnotationKind.Rect && Kind <= AnnotationKind.DoubleArrow) || Kind == AnnotationKind.Polyline || Kind == AnnotationKind.Highlight;
         /// <summary>Opisany prostokątem: A = lewy górny róg, B = prawy dolny.</summary>
         public bool IsArea => Kind == AnnotationKind.Box || Kind == AnnotationKind.Blur || Kind == AnnotationKind.Erase
-                              || Kind == AnnotationKind.Patch || (IsShape && !IsLine && Kind != AnnotationKind.Polyline);
+                              || Kind == AnnotationKind.Patch || (IsShape && !IsLine && Kind != AnnotationKind.Polyline && Kind != AnnotationKind.Highlight);
         public bool IsLine => Kind == AnnotationKind.Line || Kind == AnnotationKind.PlainArrow || Kind == AnnotationKind.DoubleArrow;
 
         public bool IsNumbered => Kind == AnnotationKind.Box || Kind == AnnotationKind.Arrow
@@ -136,6 +140,7 @@ namespace NucSnip.Core
                 case AnnotationKind.Erase: return "wycięte miejsce";
                 case AnnotationKind.Patch: return "fragment";
                 case AnnotationKind.Polyline: return "polilinia";
+                case AnnotationKind.Highlight: return "zakreślenie";
                 default: return "rozmycie";
             }
         }

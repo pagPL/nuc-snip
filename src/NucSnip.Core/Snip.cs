@@ -37,6 +37,9 @@ namespace NucSnip.Core
         [DataMember] public bool ColorStatus;
         /// <summary>Do modelu AI idzie też ten sam zrzut bez oznaczeń. Wybór dla jednego zrzutu, nie ustawienie.</summary>
         [DataMember(EmitDefaultValue = false)] public bool WithOriginal;
+        /// <summary>Do modelu AI idzie sam tekst ze zrzutu (OcrText), bez obrazu. Wybór dla jednego zrzutu.</summary>
+        [DataMember(EmitDefaultValue = false)] public bool TextOnly;
+        [DataMember(EmitDefaultValue = false)] public string OcrText;
         [DataMember] public List<Annotation> Annotations = new List<Annotation>();
 
         public static string KindLabel(SnipKind k)

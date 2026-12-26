@@ -124,8 +124,18 @@ namespace NucSnip
         /// <summary>Długość grotu w punktach: przy grubości 3 jak dotąd 12, cienkie linie nie gubią grotu.</summary>
         static double HeadLength(Annotation a) => 6 + 2 * a.LineWidth;
 
+        /// <summary>Krycie zakreślacza – to samo w editor.html. Tekst pod spodem zostaje czytelny na jasnym i ciemnym tle.</summary>
+        const int HighlightAlpha = 97;
+
         static void Shape(Graphics g, Annotation a, Color col, float w, double unit)
         {
+            if (a.Kind == AnnotationKind.Highlight)
+            {
+                // napis tylko w tekście dla AI – na obrazie zasłoniłby zakreślone słowa
+                using (var pen = new Pen(Color.FromArgb(HighlightAlpha, col), (float)(a.HighlightWidth * unit)) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    g.DrawLines(pen, Vertices(a));
+                return;
+            }
             using (var pen = new Pen(col, w) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round })
             using (var fill = new SolidBrush(a.Fill == NucSnip.Core.FillMode.Light ? Color.FromArgb(56, col) : col))
             {
@@ -257,6 +267,8 @@ namespace NucSnip
                     var p = LinePath.Flatten(a);
                     var l = Rectangle.FromLTRB((int)p.Min(q => q.X), (int)p.Min(q => q.Y), (int)p.Max(q => q.X), (int)p.Max(q => q.Y));
                     l.Inflate(r / 2, r / 2); return l;
+                case AnnotationKind.Highlight:
+                    var h = R(a); int half = (int)Math.Ceiling(a.HighlightWidth * unit / 2); h.Inflate(half, half); return h;
                 default: var x = R(a); x.Inflate(r / 2, r / 2); return x;
             }
         }
@@ -397,6 +409,9 @@ namespace NucSnip
             }
         }
 
+        /// <summary>To, co widać na zrzucie po przeniesieniach i wycięciach, bez znaczników – do czytania tekstu.</summary>
+        public static Bitmap Flat(Bitmap source, IList<Annotation> items, double unit) => Layers(source, items, unit) ?? (Bitmap)source.Clone();
+
         /// <summary>Zrzut bez oznaczeń; rozmycia zostają, bo zasłaniają dane.</summary>
         public static Bitmap Original(Bitmap source, IList<Annotation> items, double unit) => Burn(source, OriginalView.Blurs(items), unit);
 
@@ -422,6 +437,22 @@ namespace NucSnip
                 }
                 Part(marked, 0, cap, "z uwagami");
                 Part(original, p.X2, p.Y2, "oryginał");
+            }
+            return b;
+        }
+
+        /// <summary>Zaznaczenie w dowolnym kształcie: prostokąt wokół niego, a poza kształtem biało.</summary>
+        public static Bitmap CutShape(Bitmap screen, Rectangle area, Point[] shape)
+        {
+            var b = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(b))
+            using (var path = new GraphicsPath(System.Drawing.Drawing2D.FillMode.Winding))
+            {
+                g.Clear(Color.White);
+                g.TranslateTransform(-area.X, -area.Y);
+                path.AddPolygon(shape);
+                g.SetClip(path);
+                g.DrawImage(screen, area, area, GraphicsUnit.Pixel);
             }
             return b;
         }
