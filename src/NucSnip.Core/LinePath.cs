@@ -54,6 +54,38 @@ namespace NucSnip.Core
             return list;
         }
 
+        /// <summary>
+        /// Same półokręgi linii <paramref name="hopping"/> nad linią <paramref name="crossed"/>. Rysujemy je jeszcze raz po niej,
+        /// żeby półokrąg był zawsze na wierzchu, także gdy omijaną linię narysowano później.
+        /// </summary>
+        public static List<List<P>> ArcsOver(Annotation hopping, Annotation crossed)
+        {
+            var arcs = new List<List<P>>();
+            var hops = hopping.Hops;
+            if (hops == null || !crossed.IsLine) return arcs;
+            List<P> path = Flatten(hopping), other = Flatten(crossed);
+            for (int h = 0; h + 1 < hops.Count; h += 2)
+            {
+                P a = At(path, hops[h]), b = At(path, hops[h + 1]), mid = new P((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+                if (DistTo(other, mid) > Dist(a, b) / 2) continue;
+                var arc = new List<P>(); Arc(arc, a, b); arcs.Add(arc);
+            }
+            return arcs;
+        }
+
+        static double DistTo(List<P> path, P p)
+        {
+            double best = double.MaxValue;
+            for (int i = 1; i < path.Count; i++)
+            {
+                P a = path[i - 1], b = path[i];
+                double dx = b.X - a.X, dy = b.Y - a.Y, len = dx * dx + dy * dy;
+                double t = len > 0 ? Math.Max(0, Math.Min(1, ((p.X - a.X) * dx + (p.Y - a.Y) * dy) / len)) : 0;
+                best = Math.Min(best, Dist(p, new P(a.X + dx * t, a.Y + dy * t)));
+            }
+            return best;
+        }
+
         static void Arc(List<P> list, P a, P b)
         {
             double cx = (a.X + b.X) / 2, cy = (a.Y + b.Y) / 2, dx = (b.X - a.X) / 2, dy = (b.Y - a.Y) / 2;

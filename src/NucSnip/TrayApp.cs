@@ -233,12 +233,14 @@ namespace NucSnip
             try
             {
                 using (var b = new Bitmap(_lastPng))
-                using (var small = _settings.AgentSizeOnClipboard ? Renderer.Resize(b, _last.AgentWidth, _last.AgentHeight) : (Bitmap)b.Clone())
                 {
-                    if (_lastMode == OutputMode.ClaudeCode) Output.SetClipboard(() => Clipboard.SetText(Prompt.ForClaudeCode(_last, _lastPng)));
+                    bool two = _last.WithOriginal && File.Exists(EditStore.OriginalPath(_lastPng));
+                    if (_lastMode == OutputMode.ClaudeCode) Output.SetClipboard(() => Clipboard.SetText(Prompt.ForClaudeCode(_last, _lastPng, false, two ? EditStore.OriginalPath(_lastPng) : null)));
                     else if (_lastMode == OutputMode.People)
                         using (var leg = Renderer.WithLegend(b, Prompt.ForChat(_last), Math.Max(1.0, _lastDpi))) Output.CopyForPeople(leg, Prompt.ForChat(_last));
-                    else Output.CopyImageAndText(small, _lastMode == OutputMode.ImageOnly ? null : Prompt.ForChat(_last));
+                    else
+                        using (var img = Output.ForAgent(b, _last, two ? _lastPng : null, _lastDpi, _settings))
+                            Output.CopyImageAndText(img, _lastMode == OutputMode.ImageOnly ? null : Prompt.ForChat(_last, two));
                 }
                 Tip("Skopiowano ponownie: " + _last.FileName, ToolTipIcon.Info);
             }

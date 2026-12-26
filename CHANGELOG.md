@@ -14,7 +14,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
   na kształcie. Kształty nie mają numeru; do tekstu dla AI trafiają tylko te z napisem.
 - Łączniki jak w Visio: proste, łamane i łukowe. Końce strzałek łapią się kształtów i idą za nimi przy przesuwaniu
   (włącznik z magnesem albo G, zapamiętany). Grot strzałki z numerem też się łapie.
+- „Dołącz oryginał bez oznaczeń” (włącznik nad przyciskami, tylko dla bieżącego zrzutu, domyślnie wyłączony): AI dostaje
+  też ten sam zrzut bez rysunków, więc widzi, co jest pod spodem. Rozmycia zostają. W schowku obie wersje są w jednym
+  obrazie, dla agenta AI to druga ścieżka.
 - Mostki: gdy łączniki się krzyżują, jeden omija drugi półokręgiem (włącznik na pasku, zapamiętany).
+  Półokrąg jest zawsze na wierzchu.
 - Odwracanie strzałki (O): początek zamienia się z grotem.
 - Polilinia (9), np. do wygrodzeń: klik = punkt, dwuklik albo Enter kończy, klik w pierwszy punkt zamyka obszar.
 - Większe tło: „+” na krawędzi obrazu (z Shift – zabierz) albo przycisk na pasku dodaje białe miejsce wokół zrzutu,

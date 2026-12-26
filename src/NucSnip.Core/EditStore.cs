@@ -16,6 +16,8 @@ namespace NucSnip.Core
         public static string DataPath(string png) => Path.Combine(Dir(png), Path.GetFileNameWithoutExtension(png) + ".json");
         /// <summary>Zmniejszona kopia dla Claude Code (to ją wskazuje @ścieżka – mniej tokenów niż pełny PNG).</summary>
         public static string AgentPath(string png) => Path.Combine(Dir(png), Path.GetFileNameWithoutExtension(png) + ".claude.png");
+        /// <summary>Zrzut bez oznaczeń dla modelu AI (rozmycia zostają – w przeciwieństwie do <see cref="CleanPath"/>).</summary>
+        public static string OriginalPath(string png) => Path.Combine(Dir(png), Path.GetFileNameWithoutExtension(png) + ".oryginal.png");
         public static bool Has(string png) => File.Exists(CleanPath(png)) && File.Exists(DataPath(png));
 
         public static Snip Load(string png)

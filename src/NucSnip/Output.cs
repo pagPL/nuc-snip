@@ -44,20 +44,22 @@ namespace NucSnip
                 catch { /* brak miejsca / uprawnień – zrzut i tak jest zapisany */ }
                 if (besideFile == null && exactPng == null) notebook.Record(folder, snip);
 
-                int tok = AgentSize.Tokens(snip.AgentWidth, snip.AgentHeight);
+                bool two = snip.WithOriginal && SaveOriginal(crop, snip, dpiScale, png, settings);
+                int tok = AgentTokens(snip, two && mode != OutputMode.ClaudeCode) * (two && mode == OutputMode.ClaudeCode ? 2 : 1);
+                string what = two ? "obraz (z uwagami i oryginał)" : "obraz";
                 string where = exactPng != null ? "poprawiono " + snip.FileName
                              : besideFile != null ? "obok oryginału (" + snip.FileName + ")"
                              : notebook.Active != null ? notebook.Active.Name + " / " + Path.GetFileName(folder) : "folder zrzutów";
                 switch (mode)
                 {
                     case OutputMode.Chat:
-                        using (var small = AgentImage(burned, snip, settings))
-                            CopyImageAndText(small, Prompt.ForChat(snip));
-                        return new Result { PngPath = png, Message = "Skopiowano obraz + uwagi (~" + tok + " tok.). Ctrl+V; jeśli wkleił się tylko obraz – tekst jest pod Win+V. Zapis: " + where };
+                        using (var img = ForAgent(burned, snip, two ? png : null, dpiScale, settings))
+                            CopyImageAndText(img, Prompt.ForChat(snip, two));
+                        return new Result { PngPath = png, Message = "Skopiowano " + what + " + uwagi (~" + tok + " tok.). Ctrl+V; jeśli wkleił się tylko obraz – tekst jest pod Win+V. Zapis: " + where };
                     case OutputMode.ImageOnly:
-                        using (var small = AgentImage(burned, snip, settings))
-                            CopyImageAndText(small, null);
-                        return new Result { PngPath = png, Message = "Skopiowano obraz (~" + tok + " tok.). Zapis: " + where };
+                        using (var img = ForAgent(burned, snip, two ? png : null, dpiScale, settings))
+                            CopyImageAndText(img, null);
+                        return new Result { PngPath = png, Message = "Skopiowano " + what + " (~" + tok + " tok.). Zapis: " + where };
                     case OutputMode.ClaudeCode:
                     {
                         // @ wskazuje zmniejszoną kopię (mniej tokenów); przy „pełnej rozdzielczości” – zapisany PNG
@@ -69,8 +71,8 @@ namespace NucSnip
                                 target = EditStore.AgentPath(png); small = true;
                             }
                             catch { }
-                        SetClipboard(() => Clipboard.SetText(Prompt.ForClaudeCode(snip, target, small)));
-                        return new Result { PngPath = png, Message = "Skopiowano @ścieżkę + uwagi dla agenta AI (~" + (small ? tok : AgentSize.Tokens(snip.Width, snip.Height)) + " tok.). Zapis: " + where };
+                        SetClipboard(() => Clipboard.SetText(Prompt.ForClaudeCode(snip, target, small, two ? EditStore.OriginalPath(png) : null)));
+                        return new Result { PngPath = png, Message = "Skopiowano @ścieżkę + uwagi dla agenta AI (~" + (small ? tok : AgentSize.Tokens(snip.Width, snip.Height) * (two ? 2 : 1)) + " tok.). Zapis: " + where };
                     }
                     case OutputMode.People:
                     {
@@ -83,6 +85,36 @@ namespace NucSnip
                         return new Result { PngPath = png, Message = "Zapisano: " + where };
                 }
             }
+        }
+
+        /// <summary>Zrzut bez oznaczeń w rozmiarze dla AI, obok danych do ponownej edycji. false = nie udało się zapisać.</summary>
+        static bool SaveOriginal(Bitmap crop, Snip snip, double dpiScale, string png, Settings settings)
+        {
+            try
+            {
+                using (var clean = Renderer.Original(crop, snip.Annotations, Math.Max(1.0, dpiScale)))
+                using (var img = AgentImage(clean, snip, settings)) img.Save(EditStore.OriginalPath(png), ImageFormat.Png);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>Obraz do schowka; z oryginałem (<paramref name="originalOf"/> = zapisany PNG) dwie wersje w jednym obrazie.</summary>
+        public static Bitmap ForAgent(Bitmap burned, Snip snip, string originalOf, double dpiScale, Settings settings)
+        {
+            var img = AgentImage(burned, snip, settings);
+            if (originalOf == null) return img;
+            using (img)
+            using (var file = new Bitmap(EditStore.OriginalPath(originalOf)))
+            using (var original = Renderer.Resize(file, img.Width, img.Height))
+                return Renderer.Pair(img, original, settings.AgentSizeOnClipboard ? 1.0 : Math.Max(1.0, dpiScale));
+        }
+
+        static int AgentTokens(Snip snip, bool two)
+        {
+            if (!two) return AgentSize.Tokens(snip.AgentWidth, snip.AgentHeight);
+            var p = OriginalView.Pair(snip.AgentWidth, snip.AgentHeight);
+            return AgentSize.Tokens(p.Width, p.Height);
         }
 
         static Bitmap AgentImage(Bitmap burned, Snip snip, Settings settings) =>

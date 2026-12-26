@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace NucSnip.Core
 {
@@ -22,6 +24,63 @@ namespace NucSnip.Core
         }
 
         static double Fit(Placement p, int vw, int vh) => Math.Min((double)vw / p.Width, (double)vh / p.Height);
+    }
+
+    /// <summary>Zrzut z uwagami i ten sam bez oznaczeń w jednym obrazie – schowek wkleja tylko jeden obraz.</summary>
+    public static class OriginalView
+    {
+        /// <summary>Pasek z podpisem nad każdą wersją.</summary>
+        public const int Caption = 22;
+
+        public static bool SideBySide(int w, int h) => h > w;
+
+        /// <summary>Szeroki zrzut: jeden pod drugim, wysoki: obok siebie (krótszy dłuższy bok = mniej zmniejszania).</summary>
+        public static Compose.Placement Pair(int w, int h, int caption = Caption) => SideBySide(w, h)
+            ? new Compose.Placement { SideBySide = true, Width = 2 * w + Compose.Gap, Height = h + caption, X2 = w + Compose.Gap, Y2 = caption }
+            : new Compose.Placement { SideBySide = false, Width = w, Height = 2 * (h + caption), X2 = 0, Y2 = h + 2 * caption };
+
+        /// <summary>
+        /// Co zostaje zasłonięte na oryginale: wszystkie rozmycia, a gdy rozmyto przeniesiony fragment – także miejsce,
+        /// z którego pochodzi. Inaczej ukryte hasło wróciłoby w wersji bez oznaczeń.
+        /// </summary>
+        public static List<Annotation> Blurs(IEnumerable<Annotation> items)
+        {
+            var all = items.ToList();
+            var r = new List<Annotation>();
+            foreach (var b in all.Where(a => a.Kind == AnnotationKind.Blur))
+            {
+                int l = Math.Min(b.A.X, b.B.X), t = Math.Min(b.A.Y, b.B.Y), rt = Math.Max(b.A.X, b.B.X), bt = Math.Max(b.A.Y, b.B.Y);
+                r.Add(Blur(l, t, rt, bt));
+                foreach (var p in all.Where(a => a.Kind == AnnotationKind.Patch))
+                {
+                    int pl = Math.Min(p.A.X, p.B.X), pt = Math.Min(p.A.Y, p.B.Y), pw = Math.Abs(p.B.X - p.A.X), ph = Math.Abs(p.B.Y - p.A.Y);
+                    int x1 = Math.Max(l, pl), y1 = Math.Max(t, pt), x2 = Math.Min(rt, pl + pw), y2 = Math.Min(bt, pt + ph);
+                    if (x2 <= x1 || y2 <= y1) continue;
+                    // fragment mógł zostać rozciągnięty – przeliczamy na jego pierwotny rozmiar
+                    double sx = 1, sy = 1; int sw, sh;
+                    if (PngSize(p.Data, out sw, out sh)) { sx = sw / (double)pw; sy = sh / (double)ph; }
+                    r.Add(Blur(p.From.X + (int)Math.Floor((x1 - pl) * sx), p.From.Y + (int)Math.Floor((y1 - pt) * sy),
+                               p.From.X + (int)Math.Ceiling((x2 - pl) * sx), p.From.Y + (int)Math.Ceiling((y2 - pt) * sy)));
+                }
+            }
+            return r;
+        }
+
+        static Annotation Blur(int l, int t, int r, int b) => new Annotation { Kind = AnnotationKind.Blur, A = new Pt(l, t), B = new Pt(r, b) };
+
+        /// <summary>Rozmiar z nagłówka PNG (bajty 16–23).</summary>
+        static bool PngSize(string base64, out int w, out int h)
+        {
+            w = h = 0;
+            if (base64 == null || base64.Length < 32) return false;
+            try
+            {
+                var d = Convert.FromBase64String(base64.Substring(0, 32));
+                w = d[16] << 24 | d[17] << 16 | d[18] << 8 | d[19]; h = d[20] << 24 | d[21] << 16 | d[22] << 8 | d[23];
+                return w > 0 && h > 0;
+            }
+            catch (FormatException) { return false; }
+        }
     }
 
     /// <summary>
