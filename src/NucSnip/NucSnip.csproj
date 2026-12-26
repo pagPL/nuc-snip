@@ -43,6 +43,8 @@
   <ItemGroup>
     <!-- pozwala zbudować net48 także bez Visual Studio (i na Linuksie w chmurze) -->
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <!-- opisy funkcji Windows (rozpoznawanie tekstu) – tylko do kompilacji, w exe nic nie przybywa -->
+    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.19041.2" PrivateAssets="all" />
     <!-- tylko do kompilacji; w exe biblioteki są zasobami (patrz wyżej), więc dist\ ma dalej jeden plik -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" GeneratePathProperty="true" ExcludeAssets="build;buildTransitive" PrivateAssets="all" />
   </ItemGroup>

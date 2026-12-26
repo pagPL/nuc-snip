@@ -148,12 +148,13 @@ namespace NucSnip.Core
                 sb.AppendLine();
                 string title = string.IsNullOrWhiteSpace(s.Title) ? Snip.KindLabel(s.Kind) : s.Title.Trim();
                 sb.AppendLine("## " + i + ". " + title + " (" + Snip.KindLabel(s.Kind) + ")");
-                string win = string.IsNullOrWhiteSpace(s.WindowTitle) ? s.AppName : s.AppName + " „" + s.WindowTitle + "”";
+                string win = string.IsNullOrWhiteSpace(s.WindowTitle) ? s.AppName : s.AppName + " „" + Prompt.Safe(s, s.WindowTitle) + "”";
                 if (!string.IsNullOrWhiteSpace(win)) sb.AppendLine("okno: " + win.Trim());
                 if (Prompt.DocumentLine(s).Length > 0) sb.AppendLine(Prompt.DocumentLine(s));
                 if (Prompt.PartsLine(s).Length > 0) sb.AppendLine(Prompt.PartsLine(s));
                 sb.AppendLine("obraz: [" + s.FileName + "](" + Prompt.Md(s.FileName) + ") " + s.AgentWidth + "×" + s.AgentHeight);
                 foreach (var l in Prompt.NoteLines(s)) sb.AppendLine("- [ ] " + i + "." + l);
+                if (s.TextOnly && !string.IsNullOrWhiteSpace(s.OcrText)) sb.AppendLine("tekst ze zrzutu:\n" + s.OcrText.Trim());
             }
             return sb.ToString();
         }

@@ -68,6 +68,9 @@ namespace NucSnip
             AppDomain.CurrentDomain.AssemblyResolve += (s, e) =>
             {
                 string name = new AssemblyName(e.Name).Name;
+                // rozpoznawanie tekstu: kompilujemy z nowszym opisem tej biblioteki, a Windows ma swoją – bierzemy tę z Windows
+                if (name == "System.Runtime.WindowsRuntime" && !e.Name.Contains("Version=4.0.0.0"))
+                    return Assembly.Load("System.Runtime.WindowsRuntime, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089");
                 string res = name == "Microsoft.Web.WebView2.Core" ? "wv2.core.dll" : name == "Microsoft.Web.WebView2.WinForms" ? "wv2.winforms.dll" : null;
                 if (res == null) return null;
                 using (var st = Assembly.GetExecutingAssembly().GetManifestResourceStream(res))
@@ -148,6 +151,8 @@ namespace NucSnip
         [DataMember] public bool dirty;   // przy „step”: uwagi zmienione od wczytania zdjęcia
         [DataMember] public List<Annotation> annotations;
         [DataMember] public bool original;   // dołącz zrzut bez oznaczeń (tylko ten zrzut)
+        [DataMember] public bool textOnly;   // do AI idzie sam tekst ze zrzutu (tylko ten zrzut)
+        [DataMember] public int id;          // przy „redact”: numer prośby, wraca w odpowiedzi
         [DataMember] public int[] pad;   // dodane białe miejsce wokół zrzutu: lewo, góra, prawo, dół
     }
 #pragma warning restore CS0649
@@ -168,7 +173,9 @@ namespace NucSnip
         readonly List<string> _parts = new List<string>();
         bool _sideBySide = true;
         List<Annotation> _items = new List<Annotation>();
-        int _kind; string _title = ""; bool _original;
+        int _kind; string _title = ""; bool _original, _textOnly;
+        OcrPage _page; Bitmap _pageOf; string _pageLayers;   // rozpoznany tekst i to, z czego go czytano
+        int _session; bool _finishing;
         List<string> _files; int _index; Func<string, Loaded> _loader; Func<string> _autosave;
         byte[] _imgBytes; int _imgVer;
 
@@ -252,9 +259,10 @@ namespace NucSnip
         void Reset(Bitmap image, double dpi, string source, Settings settings, Action save)
         {
             _settings = settings; _save = save;
+            _session++; _finishing = false; _page = null; _pageOf = null;
             _image = _base = image; _ownsImage = false; _pad = new int[4]; _dpi = dpi;
             _parts.Clear(); _parts.Add(source ?? ""); _sideBySide = true;
-            _items = new List<Annotation>(); _kind = 0; _title = ""; _original = false;
+            _items = new List<Annotation>(); _kind = 0; _title = ""; _original = _textOnly = false;
             _files = null; _index = -1; _loader = null; _autosave = null;
             Existing = null; Mode = OutputMode.Chat;
             _agent = AgentSize.Target(image.Width, image.Height, dpi, settings.MaxLongEdge, settings.MaxPixels);
@@ -287,7 +295,7 @@ namespace NucSnip
             _items = snip.Annotations ?? new List<Annotation>();
             _title = snip.Title ?? "";
             _kind = (int)snip.Kind;
-            _original = snip.WithOriginal;
+            _original = snip.WithOriginal; _textOnly = snip.TextOnly;
             if (snip.Parts != null && snip.Parts.Count > 1) { _parts.Clear(); _parts.AddRange(snip.Parts); _sideBySide = snip.PartsSideBySide; }
             Text = Brand.Id + " – poprawa: " + (snip.FileName ?? "");
         }
@@ -315,6 +323,9 @@ namespace NucSnip
             PartsSideBySide = _sideBySide,
             ColorStatus = _settings.ColorStatus,
             WithOriginal = _original,
+            TextOnly = _textOnly,
+            // składany zawsze od nowa z bieżących znaczników – to, co rozmyto przed chwilą, już nie wyjdzie w tekście
+            OcrText = _textOnly && TextReady ? OcrText.Compose(_page, _items, Math.Max(1.0, _dpi)) : null,
             Context = _settings.Find(_settings.ActiveProject ?? "")?.Context ?? "",
         };
 
@@ -355,13 +366,16 @@ namespace NucSnip
                     _ready = true;
                     if (_pending != null) { var p = _pending; _pending = null; Post(p); }
                     break;
-                case "state": TakeState(m); PostTokens(); break;
+                case "state": TakeState(m); if (_textOnly) RefreshText(); else PostTokens(); break;
                 case "finish":
+                    if (_finishing) break;
                     TakeState(m);
                     OutputMode mode;
                     Mode = Enum.TryParse(m.mode, out mode) ? mode : OutputMode.Chat;
-                    if (Visible) DialogResult = DialogResult.OK;
+                    if (_textOnly && Mode != OutputMode.ImageOnly && Mode != OutputMode.People) FinishText();
+                    else if (Visible) DialogResult = DialogResult.OK;
                     break;
+                case "redact": TakeState(m); Redact(m.id); break;
                 case "cancel": if (Visible) DialogResult = DialogResult.Cancel; break;
                 case "setting": Setting(m.key, m.value); break;
                 case "newProject":
@@ -384,7 +398,7 @@ namespace NucSnip
         {
             if (m.annotations != null) _items = m.annotations;
             Extend(m.pad);
-            _kind = m.kind; _title = m.title ?? ""; _original = m.original;
+            _kind = m.kind; _title = m.title ?? ""; _original = m.original; _textOnly = m.textOnly;
         }
 
         void Setting(string key, string value)
@@ -413,8 +427,86 @@ namespace NucSnip
             var s = BuildSnip();
             var size = _settings.AgentSizeOnClipboard ? _agent : AgentSize.Target(_image.Width, _image.Height, 1.0, _settings.MaxLongEdge, _settings.MaxPixels);
             var pair = OriginalView.Pair(size.Width, size.Height);
-            int img = _original ? AgentSize.Tokens(pair.Width, pair.Height) : AgentSize.Tokens(size.Width, size.Height), txt = AgentSize.TextTokens(Prompt.ForChat(s, _original));
+            int img = _textOnly ? 0 : _original ? AgentSize.Tokens(pair.Width, pair.Height) : AgentSize.Tokens(size.Width, size.Height), txt = AgentSize.TextTokens(Prompt.ForChat(s, _original));
             Post("{\"t\":\"tokens\",\"img\":" + img + ",\"txt\":" + txt + ",\"total\":" + (img + txt) + ",\"agent\":{\"w\":" + _agent.Width + ",\"h\":" + _agent.Height + "}}");
+        }
+
+        // ---------- tekst ze zrzutu ----------
+
+        /// <summary>Przeniesione i wycięte kawałki zmieniają to, co jest do przeczytania; rozmycia i znaczniki – nie.</summary>
+        string LayerKey() => string.Join(";", _items.Where(a => a.Kind == AnnotationKind.Erase || a.Kind == AnnotationKind.Patch)
+            .Select(a => (int)a.Kind + "," + a.A.X + "," + a.A.Y + "," + a.B.X + "," + a.B.Y + "," + (a.Data ?? "").GetHashCode()));
+
+        bool TextReady => _page != null && _image != null && ReferenceEquals(_pageOf, _image) && _pageLayers == LayerKey();
+
+        /// <summary>Czyta tekst ze zrzutu (raz na obraz). false = w tym czasie zrzut się zmienił albo zamknięto edytor.</summary>
+        async Task<bool> ReadText()
+        {
+            if (TextReady) return true;
+            int session = _session; var image = _image; string layers = LayerKey();
+            if (image == null) return false;
+            Ocr.Input input;
+            using (var flat = Renderer.Flat(image, _items, Math.Max(1.0, _dpi))) input = Ocr.Prepare(flat, _dpi);
+            var page = await Task.Run(() => Ocr.Read(input));
+            if (session != _session || !ReferenceEquals(image, _image) || layers != LayerKey()) return false;
+            _page = page; _pageOf = image; _pageLayers = layers;
+            return true;
+        }
+
+        void PostText(string text, string error)
+        {
+            Post("{\"t\":\"ocr\",\"text\":" + Str(text ?? "") + ",\"error\":" + (error == null ? "null" : Str(error)) + "}");
+        }
+
+        static string Why(Exception ex) => "Nie udało się odczytać tekstu: " + ex.Message;
+
+        async void RefreshText()
+        {
+            int session = _session;
+            try
+            {
+                if (!await ReadText() || !_textOnly) return;   // nowszy stan ma już własne odczytywanie
+                PostText(BuildSnip().OcrText, null);
+                PostTokens();
+            }
+            catch (Exception ex) { if (session == _session) PostText(null, Why(ex)); }
+        }
+
+        /// <summary>Enter w trybie „tylko tekst”: czeka na odczytanie; bez tekstu nic nie wysyła, bo AI dostałoby pustkę.</summary>
+        async void FinishText()
+        {
+            int session = _session; _finishing = true;
+            try
+            {
+                bool ready = false;
+                for (int i = 0; i < 3 && !ready; i++)   // false = zrzut zmienił się w trakcie czytania, więc czytamy nowy
+                {
+                    ready = await ReadText();
+                    if (session != _session || !Visible) return;
+                }
+                if (!ready) PostText(null, "Nie zdążyłem odczytać tekstu – włącz „Tylko tekst” jeszcze raz albo wyślij obraz.");
+                else if (string.IsNullOrWhiteSpace(BuildSnip().OcrText)) PostText(null, "Na tym zrzucie nie widać tekstu – wyślij obraz.");
+                else DialogResult = DialogResult.OK;
+            }
+            catch (Exception ex) { if (session == _session) PostText(null, Why(ex)); }
+            finally { if (session == _session) _finishing = false; }
+        }
+
+        /// <summary>Szuka e-maili i telefonów; rozmycia stawia edytor, więc Ctrl+Z i poprawki działają jak zwykle.</summary>
+        async void Redact(int id)
+        {
+            int session = _session;
+            string head = "{\"t\":\"redact\",\"id\":" + id;
+            try
+            {
+                bool ready = await ReadText();
+                if (session != _session) return;
+                if (!ready) { Post(head + ",\"error\":" + Str("Zrzut zmienił się w trakcie szukania – kliknij jeszcze raz.") + "}"); return; }
+                var hits = Pii.Find(_page, Math.Max(1.0, _dpi));
+                Post(head + ",\"error\":null,\"mails\":" + hits.Count(h => h.Kind == Pii.Kind.Mail) + ",\"phones\":" + hits.Count(h => h.Kind == Pii.Kind.Phone)
+                     + ",\"rects\":[" + string.Join(",", hits.Select(h => "[" + h.X + "," + h.Y + "," + h.W + "," + h.H + "]")) + "]}");
+            }
+            catch (Exception ex) { if (session == _session) Post(head + ",\"error\":" + Str(Why(ex)) + "}"); }
         }
 
         // ---------- obraz ----------
@@ -483,7 +575,7 @@ namespace NucSnip
             b.Append(",\"kind\":").Append(_kind);
             b.Append(",\"projects\":[").Append(string.Join(",", _settings.Projects.Where(p => !p.Archived).Select(p => Str(p.Name)))).Append(']');
             b.Append(",\"project\":").Append(Str(_settings.ActiveProject ?? ""));
-            b.Append(",\"title\":").Append(Str(_title)).Append(",\"original\":").Append(Bool(_original));
+            b.Append(",\"title\":").Append(Str(_title)).Append(",\"original\":").Append(Bool(_original)).Append(",\"textOnly\":").Append(Bool(_textOnly));
             b.Append(",\"settings\":{\"colorStatus\":").Append(Bool(_settings.ColorStatus)).Append(",\"compare\":").Append(Bool(_settings.CompareMode))
              .Append(",\"snap\":").Append(Bool(!_settings.SnapOff)).Append(",\"hops\":").Append(Bool(!_settings.HopsOff)).Append(",\"labels\":").Append(Bool(!_settings.HideLabels)).Append(",\"autostart\":").Append(Bool(AutostartSafe())).Append(",\"agentSmall\":").Append(Bool(_settings.AgentSizeOnClipboard))
              .Append(",\"lastColor\":").Append(Str(string.IsNullOrWhiteSpace(_settings.LastColor) ? Palette.Red : _settings.LastColor)).Append('}');
@@ -499,7 +591,7 @@ namespace NucSnip
         void PostImage(bool withItems, bool withTitle)
         {
             var b = new StringBuilder("{\"t\":\"image\",\"image\":").Append(ImageJson(withItems));
-            if (withTitle) b.Append(",\"title\":").Append(Str(_title)).Append(",\"kind\":").Append(_kind).Append(",\"original\":").Append(Bool(_original));
+            if (withTitle) b.Append(",\"title\":").Append(Str(_title)).Append(",\"kind\":").Append(_kind).Append(",\"original\":").Append(Bool(_original)).Append(",\"textOnly\":").Append(Bool(_textOnly));
             b.Append(",\"browse\":").Append(BrowseJson());
             Post(b.Append('}').ToString());
             PostTokens();
@@ -582,7 +674,7 @@ namespace NucSnip
             _dpi = img.Dpi;
             _ownsImage = true;        // w przeglądaniu wszystkie obrazy należą do edytora
             SetImage(img.Image);
-            _items = new List<Annotation>(); _title = ""; _kind = 0; _original = false; Existing = null;
+            _items = new List<Annotation>(); _title = ""; _kind = 0; _original = _textOnly = false; Existing = null;
             _parts.Clear(); _parts.Add(Path.GetFileName(_files[next]));
             BrowseTitle();
             if (img.Existing != null) ApplyExisting(img.Existing);
@@ -614,6 +706,7 @@ namespace NucSnip
         {
             if (!ReferenceEquals(_image, _base)) _image?.Dispose();
             if (_ownsImage) _base?.Dispose();
+            _session++; _page = null; _pageOf = null;
             _image = _base = null; _pad = new int[4]; _ownsImage = false; _imgBytes = null;
             _items = new List<Annotation>();
         }

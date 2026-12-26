@@ -164,7 +164,7 @@ const { chromium } = require('playwright'); const fs = require('fs');
   const near = (a, x, y) => Math.abs(a.X - x) < 4 && Math.abs(a.Y - y) < 4;
   const px = (x, y) => p.evaluate(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data].slice(0, 3).join(), [x, y]);
   await fresh();
-  ok((await p.locator('#top [data-shape], #top [data-rail]').count()) === 0 && (await p.locator('#rail [data-shape]').count()) === 9, 'kształty z boku, nie na głównym pasku');
+  ok((await p.locator('#top [data-shape], #top [data-rail]').count()) === 0 && (await p.locator('#rail [data-shape]').count()) === 10, 'kształty i zakreślacz z boku, nie na głównym pasku');
   for (const h of [900, 720]) { await p.setViewportSize({ width: 1366, height: h }); ok(await p.evaluate(() => { const r = document.getElementById('rail'); return r.scrollHeight <= r.clientHeight + 1; }), 'cały pasek widoczny bez przewijania przy ' + h + ' px'); }
   await p.setViewportSize({ width: 1600, height: 900 }); await fresh();
   await p.locator('[data-w="5"]').click(); await p.locator('[data-fill="1"]').click(); await p.locator('#rail [data-hex="#7B3FE4"]').click();

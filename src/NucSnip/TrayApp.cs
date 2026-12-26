@@ -236,6 +236,7 @@ namespace NucSnip
                 {
                     bool two = _last.WithOriginal && File.Exists(EditStore.OriginalPath(_lastPng));
                     if (_lastMode == OutputMode.ClaudeCode) Output.SetClipboard(() => Clipboard.SetText(Prompt.ForClaudeCode(_last, _lastPng, false, two ? EditStore.OriginalPath(_lastPng) : null)));
+                    else if (_last.TextOnly && _lastMode == OutputMode.Chat) Output.SetClipboard(() => Clipboard.SetText(Prompt.ForChat(_last)));
                     else if (_lastMode == OutputMode.People)
                         using (var leg = Renderer.WithLegend(b, Prompt.ForChat(_last), Math.Max(1.0, _lastDpi))) Output.CopyForPeople(leg, Prompt.ForChat(_last));
                     else
@@ -323,14 +324,14 @@ namespace NucSnip
             using (var screen = new Bitmap(vs.Width, vs.Height))
             {
                 using (var g = Graphics.FromImage(screen)) g.CopyFromScreen(vs.Location, Point.Empty, vs.Size);
-                Rectangle sel; Native.WindowInfo win;
+                Rectangle sel; Native.WindowInfo win; Point[] free;
                 using (var ov = new OverlayForm(screen, vs, windows))
                 {
                     if (ov.ShowDialog() != DialogResult.OK) return ov.BrowseRequested ? new Grab { Browse = true } : ov.RestoreRequested ? new Grab { Restore = true } : null;
-                    sel = ov.Selection; win = ov.Window;
+                    sel = ov.Selection; win = ov.Window; free = ov.FreeShape;
                 }
                 double dpi = Native.ScaleAt(new Point(sel.X + sel.Width / 2 + vs.X, sel.Y + sel.Height / 2 + vs.Y));
-                return new Grab { Crop = screen.Clone(sel, screen.PixelFormat), Dpi = dpi, Window = win, Doc = Office.Detect(win) };
+                return new Grab { Crop = free != null ? Renderer.CutShape(screen, sel, free) : screen.Clone(sel, screen.PixelFormat), Dpi = dpi, Window = win, Doc = Office.Detect(win) };
             }
         }
 
