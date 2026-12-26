@@ -51,6 +51,8 @@ namespace NucSnip.Core
         [DataMember] public bool HideLabels;
         /// <summary>Wyłączone przyciąganie strzałek do kształtów (domyślnie działa).</summary>
         [DataMember] public bool SnapOff;
+        /// <summary>Wyłączone mostki na skrzyżowaniach łączników (domyślnie działają).</summary>
+        [DataMember] public bool HopsOff;
         [DataMember] public bool ClassicEditor;
         [DataMember] public bool EditorMaximized;             // ostatnio pełny ekran ➜ następny też; inaczej okno na miarę zrzutu               // true = stary edytor WinForms zamiast nowego (WebView2)                  // false = napisy na przyciskach i podpowiedzi (włącznik „Opisy”)
         [DataMember] public string ActiveProject = "";        // puste = bez projektu (jak Windows)

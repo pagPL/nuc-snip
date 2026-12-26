@@ -68,6 +68,8 @@ namespace NucSnip.Core
         /// Wierzchołki: polilinii albo policzonej w edytorze trasy łącznika (razem z końcami). Puste = prosta A–B.
         /// </summary>
         [DataMember(EmitDefaultValue = false)] public List<Pt> Points;
+        /// <summary>Mostki nad innymi łącznikami: pary początek, koniec liczone wzdłuż trasy (w pikselach).</summary>
+        [DataMember(EmitDefaultValue = false)] public List<int> Hops;
         [DataMember(EmitDefaultValue = false)] public RouteKind Route;
         /// <summary>Polilinia zamknięta (np. ogrodzony teren) – można ją wypełnić.</summary>
         [DataMember(EmitDefaultValue = false)] public bool Closed;

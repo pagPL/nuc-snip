@@ -136,6 +136,15 @@ namespace NucSnip
                     PointF start = pts[0], end = pts[n];
                     if (a.Kind != AnnotationKind.Line) end = Head(g, fill, pts[n], pts[n - 1], head);
                     if (a.Kind == AnnotationKind.DoubleArrow) start = Head(g, fill, pts[0], pts[1], head);
+                    if (a.Hops != null)
+                    {
+                        var path = LinePath.WithHops(a);
+                        if (a.Kind != AnnotationKind.Line) LinePath.CutEnd(path, head, new LinePath.P(end.X, end.Y));
+                        if (a.Kind == AnnotationKind.DoubleArrow) { path.Reverse(); LinePath.CutEnd(path, head, new LinePath.P(start.X, start.Y)); }
+                        g.DrawLines(pen, path.ConvertAll(p => new PointF((float)p.X, (float)p.Y)).ToArray());
+                        if (!string.IsNullOrWhiteSpace(a.Note)) ShapeText(g, a, col, unit);
+                        return;
+                    }
                     pts[0] = start; pts[n] = end;
                     if (LinePath.IsCurve(a)) g.DrawBezier(pen, pts[0], pts[1], pts[2], pts[3]);
                     else g.DrawLines(pen, pts);

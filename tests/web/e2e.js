@@ -241,7 +241,7 @@ const { chromium } = require('playwright'); const fs = require('fs');
   await p.evaluate(() => { select(2); render(); hint(); }); await p.keyboard.press('o'); a = (await get())[2];
   ok(near(a.A, 600, 80) && near(a.B, 200, 130) && a.PortA === 3 && a.PortB === 1, 'O odwraca strzałkę razem z przyczepieniem');
   await p.locator('[data-op=reverse]').click(); a = (await get())[2]; ok(near(a.B, 600, 80), 'przycisk odwraca z powrotem');
-  await p.locator('[data-route="2"]').click(); a = (await get())[2]; ok(a.Route === 2 && a.Points.length === 4 && a.Points[1].X > a.A.X, 'zmiana na łuk na zaznaczonej strzałce');
+  await p.locator('[data-route="2"]').click(); a = (await get())[2]; ok((await p.evaluate(() => S.move)) && a.Route === 2 && a.Points.length === 4 && a.Points[1].X > a.A.X, 'zmiana na łuk na zaznaczonej strzałce');
   await p.keyboard.press('Control+a'); await p.keyboard.press('Control+c'); await p.keyboard.press('Control+v'); items = await get();
   ok(items[5].GlueA === items[3].Id && items[3].Id !== items[0].Id && items[5].A.X === items[3].B.X, 'kopia: łącznik trzyma się skopiowanych kształtów');
   await p.keyboard.press('Control+z'); await p.evaluate(() => { select(0); }); await p.keyboard.press('Delete'); a = (await get())[1];
@@ -268,6 +268,23 @@ const { chromium } = require('playwright'); const fs = require('fs');
     await p.keyboard.press('Control+z'); await p.evaluate(() => { select(2); render(); }); s = (await get())[0];
     await drag2([s.B.X + 5, (s.A.Y + s.B.Y) / 2], [s.B.X + 120, 320]); ok(!(await get())[2].GlueB && (await get())[2].GlueA > 0, 'łącznik ' + route + ', ' + how + ': koniec przeciągnięty dalej odpina się');
   }
+  // typ następnego łącznika nie zmienia właśnie narysowanego (Kamila 26.12)
+  await fresh(); await p.evaluate(() => { S.settings.snap = S.settings.hops = true; S.route = 0; S.fill = 0; }); const kinds = async () => (await get()).map(x => x.Route || 0).join();
+  await p.keyboard.press('7'); await p.locator('[data-route="0"]').click(); await drag2([100, 100], [300, 140]);
+  await p.locator('[data-route="1"]').click(); ok((await kinds()) === '0' && (await p.evaluate(() => S.tool)) === 12, 'wybór typu nie zmienia narysowanego łącznika');
+  await drag2([100, 200], [300, 260]); await p.locator('[data-route="2"]').click(); await drag2([100, 280], [300, 320]); ok((await kinds()) === '0,1,2', 'każdy łącznik ma swój typ');
+  await p.keyboard.press('v'); await p.mouse.click(...at2(200, 120)); await p.locator('[data-route="2"]').click(); ok((await kinds()) === '2,1,2', 'w trybie Zaznacz typ zmienia się na zaznaczonym');
+  ok((await p.evaluate(() => S.route)) === 2, 'typ następnego bez zmian');
+  // mostki
+  await fresh(); await p.evaluate(() => { S.items = [
+    { Kind: 6, Id: 1, A: { X: 100, Y: 100 }, B: { X: 200, Y: 160 } }, { Kind: 6, Id: 2, A: { X: 600, Y: 100 }, B: { X: 700, Y: 160 } },
+    { Kind: 6, Id: 3, A: { X: 350, Y: 10 }, B: { X: 450, Y: 50 } }, { Kind: 6, Id: 4, A: { X: 350, Y: 280 }, B: { X: 450, Y: 330 } },
+    { Kind: 12, GlueA: 1, PortA: 1, GlueB: 2, PortB: 3, A: {}, B: {} }, { Kind: 12, GlueA: 3, PortA: 2, GlueB: 4, PortB: 0, A: {}, B: {}, Route: 1 }].map(a => ({ Color: '#E5262B', Note: '', Number: 0, ...a })); select(-1); render(); rebuildNotes(); });
+  items = await get(); ok(items[4].Hops && items[4].Hops.length === 2 && items[4].Hops[0] < 200 && items[4].Hops[1] > 200 && !items[5].Hops, 'pozioma linia omija pionową jednym mostkiem');
+  ok((await px(400, 130 - Math.round((items[4].Hops[1] - items[4].Hops[0]) / 2))) === '229,38,43' && (await px(394, 130)) !== '229,38,43', 'mostek narysowany łukiem w górę, linia przerwana');
+  await p.locator('[data-hops]').click(); ok(!(await get())[4].Hops && (await p.evaluate(() => __sent.filter(m => m.key === 'hops').pop().value)) === 'false', 'włącznik mostków, zapamiętany'); await p.locator('[data-hops]').click();
+  await p.evaluate(() => { S.items[2].A.X += 400; S.items[2].B.X += 400; S.items[3].A.X += 400; S.items[3].B.X += 400; render(); }); ok(!(await get())[4].Hops, 'po rozsunięciu mostek znika');
+  await p.evaluate(() => { S.items = [[100, 100, 300, 300], [300, 100, 100, 300]].map(v => ({ Kind: 11, A: { X: v[0], Y: v[1] }, B: { X: v[2], Y: v[3] }, Color: '#E5262B', Note: '' })); render(); }); ok(!(await get()).some(x => x.Hops), 'zwykły krzyżyk z dwóch linii bez mostka');
   // trasy: żadna nie przecina połączonych kształtów i nie zawraca – wszystkie pary punktów, różne położenia
   const bad = await p.evaluate(() => { let n = 0; for (const [x, y] of [[400, 0], [-400, 60], [0, 200], [30, -200], [250, 160], [130, 10]]) for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
     const s = { Kind: 6, Id: 1, A: { X: 700, Y: 300 }, B: { X: 800, Y: 360 } }, t = { Kind: 6, Id: 2, A: { X: 700 + x, Y: 300 + y }, B: { X: 800 + x, Y: 360 + y } }, a = { Kind: 12, Route: 1, GlueA: 1, PortA: i, GlueB: 2, PortB: j, A: {}, B: {} };
