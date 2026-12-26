@@ -147,6 +147,7 @@ namespace NucSnip
         [DataMember] public int dir;
         [DataMember] public bool dirty;   // przy „step”: uwagi zmienione od wczytania zdjęcia
         [DataMember] public List<Annotation> annotations;
+        [DataMember] public bool original;   // dołącz zrzut bez oznaczeń (tylko ten zrzut)
         [DataMember] public int[] pad;   // dodane białe miejsce wokół zrzutu: lewo, góra, prawo, dół
     }
 #pragma warning restore CS0649
@@ -167,7 +168,7 @@ namespace NucSnip
         readonly List<string> _parts = new List<string>();
         bool _sideBySide = true;
         List<Annotation> _items = new List<Annotation>();
-        int _kind; string _title = "";
+        int _kind; string _title = ""; bool _original;
         List<string> _files; int _index; Func<string, Loaded> _loader; Func<string> _autosave;
         byte[] _imgBytes; int _imgVer;
 
@@ -253,7 +254,7 @@ namespace NucSnip
             _settings = settings; _save = save;
             _image = _base = image; _ownsImage = false; _pad = new int[4]; _dpi = dpi;
             _parts.Clear(); _parts.Add(source ?? ""); _sideBySide = true;
-            _items = new List<Annotation>(); _kind = 0; _title = "";
+            _items = new List<Annotation>(); _kind = 0; _title = ""; _original = false;
             _files = null; _index = -1; _loader = null; _autosave = null;
             Existing = null; Mode = OutputMode.Chat;
             _agent = AgentSize.Target(image.Width, image.Height, dpi, settings.MaxLongEdge, settings.MaxPixels);
@@ -286,6 +287,7 @@ namespace NucSnip
             _items = snip.Annotations ?? new List<Annotation>();
             _title = snip.Title ?? "";
             _kind = (int)snip.Kind;
+            _original = snip.WithOriginal;
             if (snip.Parts != null && snip.Parts.Count > 1) { _parts.Clear(); _parts.AddRange(snip.Parts); _sideBySide = snip.PartsSideBySide; }
             Text = Brand.Id + " – poprawa: " + (snip.FileName ?? "");
         }
@@ -312,6 +314,7 @@ namespace NucSnip
             Parts = _parts.Count > 1 ? new List<string>(_parts) : new List<string>(),
             PartsSideBySide = _sideBySide,
             ColorStatus = _settings.ColorStatus,
+            WithOriginal = _original,
             Context = _settings.Find(_settings.ActiveProject ?? "")?.Context ?? "",
         };
 
@@ -381,7 +384,7 @@ namespace NucSnip
         {
             if (m.annotations != null) _items = m.annotations;
             Extend(m.pad);
-            _kind = m.kind; _title = m.title ?? "";
+            _kind = m.kind; _title = m.title ?? ""; _original = m.original;
         }
 
         void Setting(string key, string value)
@@ -409,7 +412,8 @@ namespace NucSnip
         {
             var s = BuildSnip();
             var size = _settings.AgentSizeOnClipboard ? _agent : AgentSize.Target(_image.Width, _image.Height, 1.0, _settings.MaxLongEdge, _settings.MaxPixels);
-            int img = AgentSize.Tokens(size.Width, size.Height), txt = AgentSize.TextTokens(Prompt.ForChat(s));
+            var pair = OriginalView.Pair(size.Width, size.Height);
+            int img = _original ? AgentSize.Tokens(pair.Width, pair.Height) : AgentSize.Tokens(size.Width, size.Height), txt = AgentSize.TextTokens(Prompt.ForChat(s, _original));
             Post("{\"t\":\"tokens\",\"img\":" + img + ",\"txt\":" + txt + ",\"total\":" + (img + txt) + ",\"agent\":{\"w\":" + _agent.Width + ",\"h\":" + _agent.Height + "}}");
         }
 
@@ -479,7 +483,7 @@ namespace NucSnip
             b.Append(",\"kind\":").Append(_kind);
             b.Append(",\"projects\":[").Append(string.Join(",", _settings.Projects.Where(p => !p.Archived).Select(p => Str(p.Name)))).Append(']');
             b.Append(",\"project\":").Append(Str(_settings.ActiveProject ?? ""));
-            b.Append(",\"title\":").Append(Str(_title));
+            b.Append(",\"title\":").Append(Str(_title)).Append(",\"original\":").Append(Bool(_original));
             b.Append(",\"settings\":{\"colorStatus\":").Append(Bool(_settings.ColorStatus)).Append(",\"compare\":").Append(Bool(_settings.CompareMode))
              .Append(",\"snap\":").Append(Bool(!_settings.SnapOff)).Append(",\"hops\":").Append(Bool(!_settings.HopsOff)).Append(",\"labels\":").Append(Bool(!_settings.HideLabels)).Append(",\"autostart\":").Append(Bool(AutostartSafe())).Append(",\"agentSmall\":").Append(Bool(_settings.AgentSizeOnClipboard))
              .Append(",\"lastColor\":").Append(Str(string.IsNullOrWhiteSpace(_settings.LastColor) ? Palette.Red : _settings.LastColor)).Append('}');
@@ -495,7 +499,7 @@ namespace NucSnip
         void PostImage(bool withItems, bool withTitle)
         {
             var b = new StringBuilder("{\"t\":\"image\",\"image\":").Append(ImageJson(withItems));
-            if (withTitle) b.Append(",\"title\":").Append(Str(_title)).Append(",\"kind\":").Append(_kind);
+            if (withTitle) b.Append(",\"title\":").Append(Str(_title)).Append(",\"kind\":").Append(_kind).Append(",\"original\":").Append(Bool(_original));
             b.Append(",\"browse\":").Append(BrowseJson());
             Post(b.Append('}').ToString());
             PostTokens();
@@ -578,7 +582,7 @@ namespace NucSnip
             _dpi = img.Dpi;
             _ownsImage = true;        // w przeglądaniu wszystkie obrazy należą do edytora
             SetImage(img.Image);
-            _items = new List<Annotation>(); _title = ""; _kind = 0; Existing = null;
+            _items = new List<Annotation>(); _title = ""; _kind = 0; _original = false; Existing = null;
             _parts.Clear(); _parts.Add(Path.GetFileName(_files[next]));
             BrowseTitle();
             if (img.Existing != null) ApplyExisting(img.Existing);

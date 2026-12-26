@@ -169,6 +169,12 @@ select:focus, input[type=text]:focus { border-color: var(--accent); box-shadow: 
 .seg button small { display: block; font-size: 11.5px; color: var(--muted); }
 .seg button.on { background: var(--accent); color: var(--accent-text); }
 .seg button.on small { color: inherit; opacity: .8; }
+#original { display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 2px; font-size: 13px; cursor: pointer; text-align: left; color: var(--text); }
+#original i { width: 30px; height: 17px; border-radius: 9px; background: #b9bdc5; position: relative; transition: background .15s; flex: none; }
+#original i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: left .15s; }
+#original.on i { background: var(--accent); }
+#original.on i::after { left: 15px; }
+#original small { margin-left: auto; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
 #tokens { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
 #tokens b { color: var(--text); }
 .btn {
@@ -245,6 +251,7 @@ body.nolabels .grid2 .btn span small { display: none; }
   <div id="out">
     <div class="field" style="margin:0"><label>Obraz dla AI</label>
       <div class="seg" id="size"><button data-v="small"><b>Mniejszy</b><small></small></button><button data-v="full"><b>Pełny</b><small></small></button></div></div>
+    <button id="original" role="switch" aria-checked="false" title="Tylko dla tego zrzutu: AI dostaje też ten sam obraz bez oznaczeń, więc widzi, co jest pod spodem. Rozmycia zostają. Nie dotyczy „Dla ludzi”."><i></i>Dołącz oryginał bez oznaczeń<small></small></button>
     <div id="tokens"></div>
     <button class="btn main" data-mode="Chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg><span>Kopiuj do modelu AI</span><kbd>Enter</kbd></button>
     <div class="grid2">
@@ -282,6 +289,7 @@ const S = {
   cut: false, area: null, clip: null, edit: null,     // wycinanie: tryb, zaznaczony obszar zrzutu, schowek edytora, kształt z edytowanym napisem
   width: 3, fill: 0, route: 0,                          // route: 0 prosty, 1 łamany, 2 łuk
   bw: 1, bh: 1, ext: [0, 0, 0, 0],                    // rozmiar samego zrzutu i dodane miejsce: lewo, góra, prawo, dół
+  original: false,                                    // dołącz zrzut bez oznaczeń – wybór dla jednego zrzutu, nie ustawienie
   color: "#E5262B", undo: [], redo: [],
   img: null, w: 1, h: 1, unit: 1, zoom: 1, fit: true,
   palette: [], settings: { snap: true, hops: true, colorStatus: true, compare: true, labels: true, agentSmall: true },
@@ -667,16 +675,29 @@ function bridges(items) {
   }
 }
 const pointAt = (p, s) => { for (let i = 1; i < p.length; i++) { const d = Math.hypot(p[i].X - p[i - 1].X, p[i].Y - p[i - 1].Y); if (d > 0 && s <= d) return { X: p[i - 1].X + (p[i].X - p[i - 1].X) * s / d, Y: p[i - 1].Y + (p[i].Y - p[i - 1].Y) * s / d }; s -= d; } return p[p.length - 1]; };
+/** Półokrąg między punktami f–e. */
+function hopArc(f, e) {
+  const cx = (f.X + e.X) / 2, cy = (f.Y + e.Y) / 2, dx = (e.X - f.X) / 2, dy = (e.Y - f.Y) / 2, out = [];
+  const up = -dx > 1e-6 || (Math.abs(dx) <= 1e-6 && dy < 0) ? -1 : 1;                         // wybrzuszenie w górę, przy pionowej w prawo
+  for (let k = 0; k <= 14; k++) { const t = Math.PI * k / 14, c = -Math.cos(t), v = Math.sin(t) * up; out.push({ X: cx + dx * c + dy * v, Y: cy + dy * c - dx * v }); }
+  return out;
+}
+/** Mostki wcześniejszej linii a jeszcze raz na wierzch linii o, narysowanej po niej – półokrąg jest zawsze nad (LinePath.ArcsOver). */
+function hopsOver(a, o) {
+  const p = pathOf(a), q = pathOf(o);
+  for (let h = 0; h + 1 < a.Hops.length; h += 2) {
+    const f = pointAt(p, a.Hops[h]), e = pointAt(p, a.Hops[h + 1]), m = { X: (f.X + e.X) / 2, Y: (f.Y + e.Y) / 2 };
+    if (!q.some((v, i) => i > 0 && segDist(m, q[i - 1], v) <= Math.hypot(e.X - f.X, e.Y - f.Y) / 2)) continue;
+    ctx.lineWidth = lw(a) * S.unit; ctx.strokeStyle = a.Color; ctx.lineJoin = "round";
+    ctx.beginPath(); hopArc(f, e).forEach((v, i) => i ? ctx.lineTo(v.X, v.Y) : ctx.moveTo(v.X, v.Y)); ctx.stroke();
+  }
+}
 /** Trasa z mostkami (to samo liczy LinePath.WithHops w C#). */
 function withHops(a) {
   const p = pathOf(a), out = [p[0]]; let s = 0, h = 0;
   for (let i = 1; i < p.length; i++) {
     const d = Math.hypot(p[i].X - p[i - 1].X, p[i].Y - p[i - 1].Y);
-    for (; h + 1 < a.Hops.length && a.Hops[h] <= s + d; h += 2) {
-      const f = pointAt(p, a.Hops[h]), e = pointAt(p, a.Hops[h + 1]), cx = (f.X + e.X) / 2, cy = (f.Y + e.Y) / 2, dx = (e.X - f.X) / 2, dy = (e.Y - f.Y) / 2;
-      const up = -dx > 1e-6 || (Math.abs(dx) <= 1e-6 && dy < 0) ? -1 : 1;                     // wybrzuszenie w górę, przy pionowej w prawo
-      for (let k = 0; k <= 14; k++) { const t = Math.PI * k / 14, c = -Math.cos(t), v = Math.sin(t) * up; out.push({ X: cx + dx * c + dy * v, Y: cy + dy * c - dx * v }); }
-    }
+    for (; h + 1 < a.Hops.length && a.Hops[h] <= s + d; h += 2) out.push(...hopArc(pointAt(p, a.Hops[h]), pointAt(p, a.Hops[h + 1])));
     s += d; if (h < 2 || s > a.Hops[h - 1]) out.push(p[i]);
   }
   return out;
@@ -869,7 +890,7 @@ function render() {
   const all = draft ? S.items.concat([draft]) : S.items;
   layout(all); drawLayers(ctx, all);
   for (const a of all) if (a.Kind === K.Blur && a === draft) { const r = R(a); ctx.setLineDash([6 * S.unit, 4 * S.unit]); ctx.lineWidth = 1.5 * S.unit; ctx.strokeStyle = "#fff"; ctx.strokeRect(r.x, r.y, r.w, r.h); ctx.setLineDash([]); }
-  for (const a of all) drawItem(a);
+  all.forEach((a, i) => { drawItem(a); if (isLine(a.Kind)) for (const o of all.slice(0, i)) if (o.Hops) hopsOver(o, a); });
   for (const a of all) if (a.Group > 0 || a.link >= 0) if (a.Kind === K.Arrow || a.Kind === K.Step) badge(a.Number, a.A.X, a.A.Y, a.Color);   // wspólny numer na wierzchu
   if (draft && draft.link >= 0) { const u = S.unit; ctx.beginPath(); ctx.arc(draft.A.X, draft.A.Y, 15 * u, 0, 7); ctx.lineWidth = 2 * u; ctx.strokeStyle = "rgba(0,120,255,.9)"; ctx.stroke(); }
   if (S.area || band) {
@@ -1328,7 +1349,7 @@ function changed(structure, typing) {
   clearTimeout(stateTimer); stateTimer = setTimeout(() => send({ t: "state", ...stateMsg() }), 120);
 }
 function rebuildNotesKeep() { const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.i : null; rebuildNotes(); if (f != null) focusNote(+f); }
-function stateMsg() { numberItems(); layout(S.items); for (const a of S.items) a.Group = a.Group || 0; for (const a of S.items) for (const p of [a.A, a.B, ...(a.Points || [])]) { p.X = Math.round(p.X); p.Y = Math.round(p.Y); } return { annotations: S.items, kind: S.kind, title: $("title").value.trim(), project: S.project, pad: S.ext }; }
+function stateMsg() { numberItems(); layout(S.items); for (const a of S.items) a.Group = a.Group || 0; for (const a of S.items) for (const p of [a.A, a.B, ...(a.Points || [])]) { p.X = Math.round(p.X); p.Y = Math.round(p.Y); } return { annotations: S.items, kind: S.kind, title: $("title").value.trim(), project: S.project, pad: S.ext, original: S.original }; }
 function recolor(hex) {
   S.color = hex; if (poly()) draft.Color = hex; send({ t: "setting", key: "lastColor", value: String(hex) });
   const list = [...new Set(selected().flatMap(i => groupOf(S.items[i])))].filter(a => a.Kind !== K.Patch && a.Kind !== K.Blur && a.Color !== hex);
@@ -1364,6 +1385,7 @@ function fillKinds() {
 $("title").oninput = () => changed(false, true);
 document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => finish(b.dataset.mode));
 document.querySelectorAll("#size button").forEach(b => b.onclick = () => { S.settings.agentSmall = b.dataset.v === "small"; send({ t: "setting", key: "agentSmall", value: String(S.settings.agentSmall) }); refreshSize(); changed(false, true); });
+$("original").onclick = () => { S.original = !S.original; refreshSize(); changed(false, true); stage.focus(); };
 document.querySelectorAll(".switch").forEach(el => el.onclick = () => toggle(el.dataset.sw));
 document.querySelectorAll("[data-act]").forEach(b => b.onclick = () => step(b.dataset.act === "prev" ? -1 : 1));
 /** Strzałka = następne zdjęcie, bez pytania: zmienione uwagi program zapisuje sam (wrócisz do nich strzałką). */
@@ -1385,6 +1407,8 @@ function refreshSize() {
   b[0].classList.toggle("on", S.settings.agentSmall); b[1].classList.toggle("on", !S.settings.agentSmall);
   b[0].querySelector("small").textContent = S.agent.w + "×" + S.agent.h + " · ≈" + tok(S.agent.w, S.agent.h) + " tok.";
   b[1].querySelector("small").textContent = same ? "bez różnicy" : S.w + "×" + S.h + " · ≈" + tok(S.w, S.h) + " tok.";
+  const o = $("original"), size = S.settings.agentSmall ? S.agent : S;
+  o.classList.toggle("on", S.original); o.setAttribute("aria-checked", S.original); o.querySelector("small").textContent = "+ ≈" + tok(size.w, size.h) + " tok.";
   b[0].parentElement.title = "Zrzut zawsze zapisuje się w pełnej rozdzielczości – tu wybierasz, co trafi do schowka." + (same ? " Przy tym zrzucie nie ma czego zmniejszać." : "");
 }
 function showTokens(t) {
@@ -1480,7 +1504,7 @@ async function onHost(m) {
     case "init":
       applyBrand(m.brand); S.palette = m.palette; S.kinds = m.kinds; S.kind = m.kind || 0; S.projects = m.projects || []; S.project = m.project || "";
       Object.assign(S.settings, m.settings); S.color = m.settings.lastColor || S.palette[0].hex;
-      $("title").value = m.title || "";
+      $("title").value = m.title || ""; S.original = !!m.original;
       buildToolbar(); fillProjects(); fillKinds(); refreshSwitches();
       await loadImage(m.image);
       $("browse").classList.toggle("show", !!m.browse); if (m.browse) $("browsePos").textContent = (m.browse.index + 1) + " / " + m.browse.count;
@@ -1488,7 +1512,7 @@ async function onHost(m) {
     case "image":
       await loadImage(m.image, !m.image.annotations);
       if (m.image.annotations) { S.items = m.image.annotations; S.undo = []; S.redo = []; render(); rebuildNotes(); }
-      if (m.title !== undefined) { $("title").value = m.title; S.kind = m.kind || 0; fillKinds(); }
+      if (m.title !== undefined) { $("title").value = m.title; S.kind = m.kind || 0; S.original = !!m.original; fillKinds(); refreshSize(); }
       if (m.browse) $("browsePos").textContent = (m.browse.index + 1) + " / " + m.browse.count;
       changed(false, true); if (m.image.annotations) S.dirty = false; break;
     case "tokens": showTokens(m); break;

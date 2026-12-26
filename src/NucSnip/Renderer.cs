@@ -45,6 +45,7 @@ namespace NucSnip
                 var col = C(a.Color);
                 float w = (float)(a.LineWidth * unit);
                 if (a.IsShape) Shape(g, a, col, w, unit);
+                if (a.IsLine) for (int j = 0; j < i; j++) HopsOver(g, items[j], a, unit);
                 switch (a.Kind)
                 {
                     case AnnotationKind.Box:
@@ -170,6 +171,14 @@ namespace NucSnip
                 }
             }
             if (!string.IsNullOrWhiteSpace(a.Note)) ShapeText(g, a, col, unit);
+        }
+
+        /// <summary>Mostki wcześniejszej linii na wierzch linii, którą właśnie narysowano.</summary>
+        static void HopsOver(Graphics g, Annotation hopping, Annotation crossed, double unit)
+        {
+            foreach (var arc in LinePath.ArcsOver(hopping, crossed))
+                using (var pen = new Pen(C(hopping.Color), (float)(hopping.LineWidth * unit)) { LineJoin = LineJoin.Round })
+                    g.DrawLines(pen, arc.ConvertAll(p => new PointF((float)p.X, (float)p.Y)).ToArray());
         }
 
         static PointF[] Vertices(Annotation a)
@@ -386,6 +395,35 @@ namespace NucSnip
                 }
                 return b;
             }
+        }
+
+        /// <summary>Zrzut bez oznaczeń; rozmycia zostają, bo zasłaniają dane.</summary>
+        public static Bitmap Original(Bitmap source, IList<Annotation> items, double unit) => Burn(source, OriginalView.Blurs(items), unit);
+
+        /// <summary>Dwie wersje tego samego rozmiaru w jednym obrazie, z podpisami.</summary>
+        public static Bitmap Pair(Bitmap marked, Bitmap original, double unit)
+        {
+            int cap = (int)Math.Round(OriginalView.Caption * unit);
+            var p = OriginalView.Pair(marked.Width, marked.Height, cap);
+            var b = new Bitmap(p.Width, p.Height, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(b))
+            using (var f = new Font("Segoe UI", (float)(13 * unit), FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var bar = new SolidBrush(Color.FromArgb(48, 50, 56)))
+            using (var fmt = new StringFormat(StringFormatFlags.NoWrap) { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
+            {
+                g.Clear(Color.White);
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                void Part(Bitmap img, int x, int y, string caption)
+                {
+                    var r = new Rectangle(x, y - cap, img.Width, cap);
+                    g.FillRectangle(bar, r);
+                    g.DrawString(caption, f, Brushes.White, new RectangleF(r.X + cap / 4f, r.Y, r.Width - cap / 4f, r.Height), fmt);
+                    g.DrawImage(img, x, y, img.Width, img.Height);
+                }
+                Part(marked, 0, cap, "z uwagami");
+                Part(original, p.X2, p.Y2, "oryginał");
+            }
+            return b;
         }
 
         public static Bitmap Resize(Bitmap src, int w, int h)

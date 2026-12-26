@@ -135,10 +135,15 @@ namespace NucSnip.Core
         }
 
         /// <summary>Tekst do wklejenia razem z obrazem (Claude Desktop / claude.ai).</summary>
-        public static string ForChat(Snip s)
+        /// <param name="withOriginal">obraz zawiera dwie wersje zrzutu (<see cref="OriginalView"/>)</param>
+        public static string ForChat(Snip s, bool withOriginal = false)
         {
             var sb = new StringBuilder();
             sb.AppendLine(Header(s));
+            if (withOriginal)
+                sb.AppendLine(OriginalView.SideBySide(s.Width, s.Height)
+                    ? "2 wersje zrzutu – lewa: z uwagami (miejsca w nawiasach dotyczą jej), prawa: oryginał bez oznaczeń"
+                    : "2 wersje zrzutu – górna: z uwagami (miejsca w nawiasach dotyczą jej), dolna: oryginał bez oznaczeń");
             if (PartsLine(s).Length > 0) sb.AppendLine(PartsLine(s));
             if (!string.IsNullOrWhiteSpace(s.Title)) sb.AppendLine(s.Title.Trim());
             foreach (var l in NoteLines(s)) sb.AppendLine(l);
@@ -147,11 +152,13 @@ namespace NucSnip.Core
 
         /// <summary>Wariant dla Claude Code: ścieżka do pliku zamiast obrazu w schowku.</summary>
         /// <param name="agentCopy">ścieżka wskazuje zmniejszoną kopię dla agenta (rozmiar AgentWidth×AgentHeight)</param>
-        public static string ForClaudeCode(Snip s, string fullPath, bool agentCopy = false)
+        /// <param name="originalPath">druga ścieżka: ten sam zrzut bez oznaczeń</param>
+        public static string ForClaudeCode(Snip s, string fullPath, bool agentCopy = false, string originalPath = null)
         {
             var sb = new StringBuilder();
             sb.AppendLine(Header(s));
             sb.AppendLine("@" + fullPath + "   (" + (agentCopy ? s.AgentWidth + "×" + s.AgentHeight : s.Width + "×" + s.Height) + ")");
+            if (originalPath != null) sb.AppendLine("@" + originalPath + "   (oryginał bez oznaczeń)");
             if (PartsLine(s).Length > 0) sb.AppendLine(PartsLine(s));
             if (!string.IsNullOrWhiteSpace(s.Title)) sb.AppendLine(s.Title.Trim());
             foreach (var l in NoteLines(s)) sb.AppendLine(l);

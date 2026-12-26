@@ -648,6 +648,16 @@ public class ShapeTests
     }
 
     [Fact]
+    public void ArcsOver_OnlyAtTheCrossedLine()
+    {
+        var a = A(AnnotationKind.PlainArrow, 0, 100, 400, 100); a.Hops = new List<int> { 90, 110, 290, 310 };
+        var arc = Assert.Single(LinePath.ArcsOver(a, A(AnnotationKind.Line, 100, 0, 100, 200)));
+        Assert.Equal((90.0, 110.0, 90.0), (Math.Round(arc.Min(p => p.X)), Math.Round(arc.Max(p => p.X)), Math.Round(arc.Min(p => p.Y))));
+        Assert.Empty(LinePath.ArcsOver(a, A(AnnotationKind.Line, 200, 0, 200, 200)));
+        Assert.Empty(LinePath.ArcsOver(a, A(AnnotationKind.Rect, 90, 90, 110, 110)));
+    }
+
+    [Fact]
     public void Polyline_ClosesAndKeepsKindNumber()
     {
         var a = A(AnnotationKind.Polyline, 0, 0, 100, 100, "wygrodzenie"); a.Closed = true;
@@ -756,5 +766,56 @@ public class SystemHotkeyTests
         Assert.False(new Settings().KeepWinShiftS);
         Assert.False(Json.Read<Settings>("{\"Hotkey\":\"Win+Shift+Q\"}").KeepWinShiftS);
         Assert.True(Json.Read<Settings>(Json.Write(new Settings { KeepWinShiftS = true })).KeepWinShiftS);
+    }
+}
+
+public class OriginalViewTests
+{
+    static Annotation A(AnnotationKind k, int l, int t, int r, int b) => new Annotation { Kind = k, A = new Pt(l, t), B = new Pt(r, b) };
+
+    [Fact]
+    public void Pair_WideStacked_TallSideBySide()
+    {
+        var w = OriginalView.Pair(1000, 600, 20);
+        Assert.Equal((1000, 1240, 0, 640), (w.Width, w.Height, w.X2, w.Y2));
+        var h = OriginalView.Pair(400, 900, 20);
+        Assert.Equal((800 + Compose.Gap, 920, 400 + Compose.Gap, 20), (h.Width, h.Height, h.X2, h.Y2));
+    }
+
+    [Fact]
+    public void Blurs_OnlyBlursStay()
+    {
+        var r = OriginalView.Blurs(new[] { A(AnnotationKind.Box, 0, 0, 50, 50), A(AnnotationKind.Blur, 90, 40, 10, 20), A(AnnotationKind.Erase, 0, 0, 9, 9) });
+        Assert.Equal((10, 20, 90, 40), (Assert.Single(r).A.X, r[0].A.Y, r[0].B.X, r[0].B.Y));
+    }
+
+    [Fact]
+    public void Blurs_MovedFragment_HidesSourceToo()
+    {
+        // fragment 100×40 z (10,10), rozciągnięty 2× i położony w (300,300); rozmyta prawa połowa
+        var png = new byte[24]; png[19] = 100; png[23] = 40;
+        var p = A(AnnotationKind.Patch, 300, 300, 500, 380); p.From = new Pt(10, 10); p.Data = Convert.ToBase64String(png);
+        var r = OriginalView.Blurs(new[] { p, A(AnnotationKind.Blur, 400, 290, 520, 400), A(AnnotationKind.Blur, 0, 200, 20, 220) });
+        Assert.Equal(3, r.Count);
+        Assert.Equal((60, 10, 110, 50), (r[1].A.X, r[1].A.Y, r[1].B.X, r[1].B.Y));
+    }
+
+    [Fact]
+    public void Text_SaysWhichVersionIsWhich_OnlyWhenAttached()
+    {
+        var s = new Snip { Width = 1280, Height = 720 };
+        Assert.DoesNotContain("oryginał", Prompt.ForChat(s));
+        Assert.Contains("dolna: oryginał bez oznaczeń", Prompt.ForChat(s, true));
+        s.Height = 2000;
+        Assert.Contains("prawa: oryginał bez oznaczeń", Prompt.ForChat(s, true));
+        Assert.Contains("@b.png   (oryginał bez oznaczeń)", Prompt.ForClaudeCode(s, "a.png", false, "b.png"));
+        Assert.DoesNotContain("oryginał", Prompt.ForClaudeCode(s, "a.png"));
+    }
+
+    [Fact]
+    public void WithOriginal_OffByDefault_AndRemembered()
+    {
+        Assert.False(Json.Read<Snip>("{}").WithOriginal);
+        Assert.True(Json.Read<Snip>(Json.Write(new Snip { WithOriginal = true })).WithOriginal);
     }
 }

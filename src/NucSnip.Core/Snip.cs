@@ -35,6 +35,8 @@ namespace NucSnip.Core
         [DataMember] public bool PartsSideBySide = true;
         /// <summary>Kolor adnotacji = status zgłoszenia (czerwony do poprawy, pomarańczowy do sprawdzenia, zielony OK).</summary>
         [DataMember] public bool ColorStatus;
+        /// <summary>Do modelu AI idzie też ten sam zrzut bez oznaczeń. Wybór dla jednego zrzutu, nie ustawienie.</summary>
+        [DataMember(EmitDefaultValue = false)] public bool WithOriginal;
         [DataMember] public List<Annotation> Annotations = new List<Annotation>();
 
         public static string KindLabel(SnipKind k)
