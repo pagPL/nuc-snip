@@ -395,6 +395,7 @@ namespace NucSnip
                 case "colorStatus": _settings.ColorStatus = on; PostTokens(); break;
                 case "compare": _settings.CompareMode = on; break;
                 case "snap": _settings.SnapOff = !on; break;
+                case "hops": _settings.HopsOff = !on; break;
                 case "labels": _settings.HideLabels = !on; break;
                 case "autostart":
                     try { TrayApp.Autostart = on; } catch (Exception ex) { Post("{\"t\":\"toast\",\"text\":" + Str("Autostart: " + ex.Message) + "}"); }
@@ -480,7 +481,7 @@ namespace NucSnip
             b.Append(",\"project\":").Append(Str(_settings.ActiveProject ?? ""));
             b.Append(",\"title\":").Append(Str(_title));
             b.Append(",\"settings\":{\"colorStatus\":").Append(Bool(_settings.ColorStatus)).Append(",\"compare\":").Append(Bool(_settings.CompareMode))
-             .Append(",\"snap\":").Append(Bool(!_settings.SnapOff)).Append(",\"labels\":").Append(Bool(!_settings.HideLabels)).Append(",\"autostart\":").Append(Bool(AutostartSafe())).Append(",\"agentSmall\":").Append(Bool(_settings.AgentSizeOnClipboard))
+             .Append(",\"snap\":").Append(Bool(!_settings.SnapOff)).Append(",\"hops\":").Append(Bool(!_settings.HopsOff)).Append(",\"labels\":").Append(Bool(!_settings.HideLabels)).Append(",\"autostart\":").Append(Bool(AutostartSafe())).Append(",\"agentSmall\":").Append(Bool(_settings.AgentSizeOnClipboard))
              .Append(",\"lastColor\":").Append(Str(string.IsNullOrWhiteSpace(_settings.LastColor) ? Palette.Red : _settings.LastColor)).Append('}');
             b.Append(",\"image\":").Append(ImageJson(true));
             b.Append(",\"browse\":").Append(BrowseJson());

@@ -6,7 +6,7 @@ namespace NucSnip.Core
     /// <summary>Przebieg linii, łącznika i polilinii – wspólny dla rysowania, obszaru i napisu (tak samo liczy editor.html).</summary>
     public static class LinePath
     {
-        const int CurveSteps = 24;
+        const int CurveSteps = 96;
 
         public struct P { public double X, Y; public P(double x, double y) { X = x; Y = y; } }
 
@@ -31,6 +31,58 @@ namespace NucSnip.Core
             foreach (var p in pts) list.Add(new P(p.X, p.Y));
             if (a.Closed) list.Add(list[0]);
             return list;
+        }
+
+        const int HopSteps = 14;
+
+        /// <summary>Trasa z półokrągłymi mostkami w miejscach z Hops (wybrzuszenie w górę, przy pionowej linii w prawo).</summary>
+        public static List<P> WithHops(Annotation a)
+        {
+            var path = Flatten(a);
+            var hops = a.Hops;
+            if (hops == null || hops.Count < 2) return path;
+            var list = new List<P>();
+            double s = 0; int h = 0;
+            list.Add(path[0]);
+            for (int i = 1; i < path.Count; i++)
+            {
+                double d = Dist(path[i - 1], path[i]);
+                while (h + 1 < hops.Count && hops[h] <= s + d) { Arc(list, At(path, hops[h]), At(path, hops[h + 1])); h += 2; }
+                s += d;
+                if (h < 2 || s > hops[h - 1]) list.Add(path[i]);
+            }
+            return list;
+        }
+
+        static void Arc(List<P> list, P a, P b)
+        {
+            double cx = (a.X + b.X) / 2, cy = (a.Y + b.Y) / 2, dx = (b.X - a.X) / 2, dy = (b.Y - a.Y) / 2;
+            double nx = dy, ny = -dx;
+            if (ny > 1e-6 || (Math.Abs(ny) <= 1e-6 && nx < 0)) { nx = -nx; ny = -ny; }
+            for (int k = 0; k <= HopSteps; k++)
+            {
+                double t = Math.PI * k / HopSteps, c = -Math.Cos(t), v = Math.Sin(t);
+                list.Add(new P(cx + dx * c + nx * v, cy + dy * c + ny * v));
+            }
+        }
+
+        static P At(List<P> p, double s)
+        {
+            for (int i = 1; i < p.Count; i++)
+            {
+                double d = Dist(p[i - 1], p[i]);
+                if (d > 0 && s <= d) return new P(p[i - 1].X + (p[i].X - p[i - 1].X) * s / d, p[i - 1].Y + (p[i].Y - p[i - 1].Y) * s / d);
+                s -= d;
+            }
+            return p[p.Count - 1];
+        }
+
+        /// <summary>Skraca trasę o grot: punkty bliżej niż head od końca zastępuje podstawą grotu.</summary>
+        public static void CutEnd(List<P> path, double head, P baseAt)
+        {
+            var tip = path[path.Count - 1];
+            while (path.Count > 1 && Dist(path[path.Count - 1], tip) < head) path.RemoveAt(path.Count - 1);
+            path.Add(baseAt);
         }
 
         /// <summary>Punkt w połowie długości – tam stoi napis łącznika.</summary>

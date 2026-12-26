@@ -69,7 +69,7 @@ ten jeden plik; ustawienia (`nuc-snip-ustawienia.json`) leżą obok niego.
 | edytor | V albo prawy przycisk + przeciągnij | przesuń znacznik albo zmień kształt: ramka i rozmycie za rogi i krawędzie, strzałka za końce (długość i kąt), strzałka i dymek: zaczynasz na wskazanym punkcie, puszczasz tam, gdzie ma stać numer lub dymek |
 | edytor, boczny pasek | 1–8 | kształty bez numeru: prostokąt, zaokrąglony, elipsa, romb, trójkąt, linia, strzałka, strzałka w obie strony; obok kolory, grubości i wypełnienie. Dwuklik albo F2 – napis na kształcie |
 | edytor, boczny pasek | 9 | polilinia (np. wygrodzenie): klik = punkt, dwuklik albo Enter kończy, klik w pierwszy punkt zamyka obszar, Backspace cofa punkt, Esc rezygnuje |
-| edytor, boczny pasek | G, O | przyciąganie strzałek do kształtów (włącznik), odwrócenie zaznaczonej strzałki. Obok: łącznik prosty, łamany, łukowy |
+| edytor, boczny pasek | G, O | przyciąganie strzałek do kształtów (włącznik), odwrócenie zaznaczonej strzałki. Obok: łącznik prosty, łamany, łukowy (dla następnego; gotowy po zaznaczeniu V) i mostki na skrzyżowaniach |
 | edytor | „+” na krawędzi obrazu | białe miejsce do rysowania z tej strony, bez skalowania (Shift – zabierz; przycisk na pasku – dookoła) |
 | edytor, boczny pasek | W | wycinek zrzutu: zaznacz kawałek obrazu i przeciągnij w nowe miejsce (z Ctrl – kopia), Delete usuwa |
 | edytor | Ctrl+C / X / V, Ctrl+D, Ctrl+A | kopiuj, wytnij, wklej, powiel, zaznacz wszystko; V + przeciągnięcie po pustym albo Shift+klik zaznacza kilka |

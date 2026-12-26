@@ -284,7 +284,7 @@ const S = {
   bw: 1, bh: 1, ext: [0, 0, 0, 0],                    // rozmiar samego zrzutu i dodane miejsce: lewo, góra, prawo, dół
   color: "#E5262B", undo: [], redo: [],
   img: null, w: 1, h: 1, unit: 1, zoom: 1, fit: true,
-  palette: [], settings: { snap: true, colorStatus: true, compare: true, labels: true, agentSmall: true },
+  palette: [], settings: { snap: true, hops: true, colorStatus: true, compare: true, labels: true, agentSmall: true },
   agent: { w: 1, h: 1 }, kinds: [], kind: 0, projects: [], project: "",
 };
 const $ = id => document.getElementById(id);
@@ -306,6 +306,7 @@ const ICON = {
   route1: '<circle cx="4" cy="18" r="2"/><path d="M6 18h6V7h8M16 3l4 4-4 4"/>',
   route2: '<circle cx="4" cy="18" r="2"/><path d="M6 18c9 0 4-11 14-11M16 3l4 4-4 4"/>',
   magnet: '<path d="M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4"/>',
+  hop: '<path d="M12 3v7M12 15v6M2 13h5a5 5 0 0 1 10 0h5"/>',
   reverse: '<path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/>',
   extend: '<rect x="8" y="8" width="8" height="8"/><path d="M12 5V2M12 22v-3M5 12H2M22 12h-3M10.5 3.5 12 2l1.5 1.5M10.5 20.5 12 22l1.5-1.5M3.5 10.5 2 12l1.5 1.5M20.5 10.5 22 12l-1.5 1.5"/>',
   fill0: '<rect x="4" y="4" width="16" height="16" rx="2"/>',
@@ -363,9 +364,10 @@ function buildRail() {
   head("Kształty"); g = grid("g3");
   for (const x of SHAPES) btn(g, "rb", svg(x.icon), x.label + " (" + x.key + ") – " + x.tip, () => setTool(x.k), { shape: x.k });
   head("Łączniki"); g = grid("g3");
-  ROUTES.forEach((r, i) => btn(g, "rb", svg("route" + i), r + " – przeciągnij od kształtu do kształtu; zmienia też zaznaczoną linię", () => setRoute(i), { route: i }));
+  ROUTES.forEach((r, i) => btn(g, "rb", svg("route" + i), r + " – dla następnego łącznika. Gotowy zmienisz, gdy zaznaczysz go strzałką „Zaznacz” (V)", () => setRoute(i), { route: i }));
   btn(g, "rb", svg("magnet"), "Przyciąganie (G) – końce strzałek łapią się kształtów i idą za nimi", toggleSnap, { snap: 1 });
   btn(g, "rb", svg("reverse"), "Odwróć strzałkę (O) – zamienia początek z grotem", reverse, { op: "reverse" });
+  btn(g, "rb", svg("hop"), "Mostki – gdy łączniki się krzyżują, jeden omija drugi półokręgiem", toggleHops, { hops: 1 });
   head("Kolor"); g = grid("g4");
   for (const [hex, name] of S.palette.map(p => [p.hex, p.name]).concat(MORE_COLORS)) btn(g, "rc", "", name, () => recolor(hex), { hex }).style.background = hex;
   head("Grubość"); g = grid("widths");
@@ -391,9 +393,10 @@ function refreshRail() {
   on("[data-hex]", b => b.dataset.hex.toUpperCase() === (a && !isLayer(a.Kind) ? a.Color : S.color).toUpperCase());
   on("[data-w]", b => +b.dataset.w === w);
   on("[data-fill]", b => +b.dataset.fill === f);
-  const rt = a && isLine(a.Kind) ? a.Route || 0 : S.route;
+  const rt = S.move && a && isLine(a.Kind) ? a.Route || 0 : S.route;
   on("[data-route]", b => +b.dataset.route === rt);
   on("[data-snap]", () => !!S.settings.snap);
+  on("[data-hops]", () => !!S.settings.hops);
   document.querySelectorAll("#rail [data-op]").forEach(b => b.disabled = b.dataset.op === "paste" ? !S.clip : b.dataset.op === "reverse" ? !selected().some(i => canReverse(S.items[i])) : !any);
 }
 function buildToolbar() {
@@ -625,6 +628,63 @@ function layout(items) {
     }
     if (isLine(a.Kind) && a.Route) a.Points = a.Route === 2 ? curve(a) : elbow(a, byId); else delete a.Points;
   }
+  bridges(items);
+}
+// ---------- mostki: półokrągłe ominięcie na skrzyżowaniu łączników ----------
+/** Tylko łączniki (przyczepione albo łamane / łukowe) – dwie zwykłe skreślone linie zostają zwykłym krzyżykiem. */
+const isWire = a => isLine(a.Kind) && !!(a.GlueA || a.GlueB || a.Route);
+/** Zapisuje w Hops pary początek–koniec wzdłuż trasy. Omija linia bardziej pozioma, a gdy nie ma miejsca – ta druga. */
+function bridges(items) {
+  for (const a of items) delete a.Hops;
+  if (!S.settings.hops) return;
+  const u = S.unit, wires = items.filter(isWire).map(a => {
+    const p = pathOf(a), at = [0]; for (let i = 1; i < p.length; i++) at.push(at[i - 1] + Math.hypot(p[i].X - p[i - 1].X, p[i].Y - p[i - 1].Y));
+    return { a, p, at, len: at[at.length - 1], hops: [] };
+  });
+  // promień z zapasem na grubość omijanej linii; s – miejsce na trasie; łamana nie robi mostka na samym rogu
+  const radius = (w, o) => Math.round(5 * u + (lw(w.a) + lw(o.a)) * u / 2);
+  const fits = (w, s, r) => s - r > (w.a.Kind === K.DoubleArrow ? headLen(w.a) : 0) + 2 * u && w.len - s - r > (w.a.Kind === K.Line ? 0 : headLen(w.a)) + 2 * u
+    && (isCurve(w.a) || w.at.every(v => Math.abs(v - s) >= r));
+  for (let j = 1; j < wires.length; j++) for (let i = 0; i < j; i++) {
+    const v = wires[i], w = wires[j];
+    for (let m = 1; m < v.p.length; m++) for (let n = 1; n < w.p.length; n++) {
+      const a = v.p[m - 1], b = v.p[m], c = w.p[n - 1], d = w.p[n];
+      const rx = b.X - a.X, ry = b.Y - a.Y, qx = d.X - c.X, qy = d.Y - c.Y, den = rx * qy - ry * qx;
+      if (Math.abs(den) < 1e-9) continue;
+      const t = ((c.X - a.X) * qy - (c.Y - a.Y) * qx) / den, k = ((c.X - a.X) * ry - (c.Y - a.Y) * rx) / den;
+      if (t < 0 || t >= 1 || k < 0 || k >= 1) continue;
+      const lv = Math.hypot(rx, ry), lq = Math.hypot(qx, qy), sv = v.at[m - 1] + t * lv, sw = w.at[n - 1] + k * lq;
+      if (Math.min(sv, v.len - sv, sw, w.len - sw) < 2 * u) continue;                        // styk końców, nie skrzyżowanie
+      const first = Math.abs(rx) / lv > Math.abs(qx) / lq + 1e-6 ? [[v, sv, w], [w, sw, v]] : [[w, sw, v], [v, sv, w]];
+      const pick = first.find(([x, s, o]) => fits(x, s, radius(x, o)));
+      if (pick) { const [x, s, o] = pick, r = radius(x, o); x.hops.push([Math.round(s - r), Math.round(s + r)]); }
+    }
+  }
+  for (const w of wires) if (w.hops.length) {
+    const out = []; w.hops.sort((x, y) => x[0] - y[0]);
+    for (const h of w.hops) { const l = out[out.length - 1]; if (l && h[0] <= l[1]) l[1] = Math.max(l[1], h[1]); else out.push(h.slice()); }   // blisko siebie = jeden szerszy
+    w.a.Hops = out.flat();
+  }
+}
+const pointAt = (p, s) => { for (let i = 1; i < p.length; i++) { const d = Math.hypot(p[i].X - p[i - 1].X, p[i].Y - p[i - 1].Y); if (d > 0 && s <= d) return { X: p[i - 1].X + (p[i].X - p[i - 1].X) * s / d, Y: p[i - 1].Y + (p[i].Y - p[i - 1].Y) * s / d }; s -= d; } return p[p.length - 1]; };
+/** Trasa z mostkami (to samo liczy LinePath.WithHops w C#). */
+function withHops(a) {
+  const p = pathOf(a), out = [p[0]]; let s = 0, h = 0;
+  for (let i = 1; i < p.length; i++) {
+    const d = Math.hypot(p[i].X - p[i - 1].X, p[i].Y - p[i - 1].Y);
+    for (; h + 1 < a.Hops.length && a.Hops[h] <= s + d; h += 2) {
+      const f = pointAt(p, a.Hops[h]), e = pointAt(p, a.Hops[h + 1]), cx = (f.X + e.X) / 2, cy = (f.Y + e.Y) / 2, dx = (e.X - f.X) / 2, dy = (e.Y - f.Y) / 2;
+      const up = -dx > 1e-6 || (Math.abs(dx) <= 1e-6 && dy < 0) ? -1 : 1;                     // wybrzuszenie w górę, przy pionowej w prawo
+      for (let k = 0; k <= 14; k++) { const t = Math.PI * k / 14, c = -Math.cos(t), v = Math.sin(t) * up; out.push({ X: cx + dx * c + dy * v, Y: cy + dy * c - dx * v }); }
+    }
+    s += d; if (h < 2 || s > a.Hops[h - 1]) out.push(p[i]);
+  }
+  return out;
+}
+function cutEnd(path, head, base) {
+  const tip = path[path.length - 1];
+  while (path.length > 1 && Math.hypot(path[path.length - 1].X - tip.X, path[path.length - 1].Y - tip.Y) < head) path.pop();
+  path.push(base);
 }
 const toward = (a, b) => Math.abs(b.X - a.X) >= Math.abs(b.Y - a.Y) ? [Math.sign(b.X - a.X), 0] : [0, Math.sign(b.Y - a.Y)];
 const ahead = (p, d, n) => ({ X: Math.round(p.X + d[0] * n), Y: Math.round(p.Y + d[1] * n) });
@@ -671,7 +731,7 @@ const isCurve = a => a.Route === 2 && a.Points && a.Points.length === 4;
 function pathOf(a) {
   if (isCurve(a)) {
     const [p, q, r, s] = a.Points, out = [];
-    for (let i = 0; i <= 24; i++) { const t = i / 24, m = 1 - t, k = [m * m * m, 3 * m * m * t, 3 * m * t * t, t * t * t]; out.push({ X: k[0] * p.X + k[1] * q.X + k[2] * r.X + k[3] * s.X, Y: k[0] * p.Y + k[1] * q.Y + k[2] * r.Y + k[3] * s.Y }); }
+    for (let i = 0; i <= 96; i++) { const t = i / 96, m = 1 - t, k = [m * m * m, 3 * m * m * t, 3 * m * t * t, t * t * t]; out.push({ X: k[0] * p.X + k[1] * q.X + k[2] * r.X + k[3] * s.X, Y: k[0] * p.Y + k[1] * q.Y + k[2] * r.Y + k[3] * s.Y }); }
     return out;
   }
   const pts = a.Points && a.Points.length > 1 ? a.Points : [a.A, a.B];
@@ -710,6 +770,12 @@ function drawShape(a) {
   if (isLine(a.Kind)) {
     const p = (a.Points && a.Points.length > 1 ? a.Points : [a.A, a.B]).slice(), n = p.length - 1, h = headLen(a);
     const e = a.Kind === K.Line ? p[n] : arrowHead(p[n], p[n - 1], h), s = a.Kind === K.DoubleArrow ? arrowHead(p[0], p[1], h) : p[0];
+    if (a.Hops) {
+      const w = withHops(a); if (a.Kind !== K.Line) cutEnd(w, h, e); if (a.Kind === K.DoubleArrow) { w.reverse(); cutEnd(w, h, s); }
+      ctx.beginPath(); w.forEach((q, i) => i ? ctx.lineTo(q.X, q.Y) : ctx.moveTo(q.X, q.Y)); ctx.stroke();
+      if (a.Note && a.Note.trim() || a === S.edit) shapeText(a, r, cx, cy);
+      return;
+    }
     p[0] = s; p[n] = e;
     ctx.beginPath(); ctx.moveTo(s.X, s.Y);
     if (isCurve(a)) ctx.bezierCurveTo(p[1].X, p[1].Y, p[2].X, p[2].Y, e.X, e.Y); else for (const q of p.slice(1)) ctx.lineTo(q.X, q.Y);
@@ -1136,11 +1202,13 @@ function deleteSel() {
   snapshot(); for (const i of list.slice().sort((a, b) => b - a)) removeItem(i);
   select(-1); render(); changed(true);
 }
+/** Jak w Visio: podczas rysowania wybór dotyczy następnego łącznika, gotowe zmienia się dopiero w trybie „Zaznacz”. */
 function setRoute(r) {
-  S.route = r;
-  if (selected().some(i => isLine(S.items[i].Kind))) restyle(a => isLine(a.Kind) && (a.Route || 0) !== r, a => a.Route = r);
-  else if (S.move || S.cut || !isLine(S.tool)) setTool(K.PlainArrow); else refreshToolbar();
+  if (S.move && selected().some(i => isLine(S.items[i].Kind))) { restyle(a => isLine(a.Kind) && (a.Route || 0) !== r, a => a.Route = r); return; }
+  S.route = r; select(-1); render(); syncNoteSel();
+  if (S.move || S.cut || !isLine(S.tool)) setTool(K.PlainArrow); else refreshToolbar();
 }
+function toggleHops() { S.settings.hops = !S.settings.hops; send({ t: "setting", key: "hops", value: String(S.settings.hops) }); render(); changed(false, true); toast(S.settings.hops ? "Mostki włączone" : "Mostki wyłączone"); }
 function toggleSnap() { S.settings.snap = !S.settings.snap; send({ t: "setting", key: "snap", value: String(S.settings.snap) }); refreshRail(); toast(S.settings.snap ? "Przyciąganie włączone" : "Przyciąganie wyłączone"); }
 /** Strzałki ze wspólnym numerem mają jeden początek, więc ich nie odwracamy. */
 const canReverse = a => !!a && (a.Kind === K.PlainArrow || (a.Kind === K.Arrow && !(a.Group > 0)));

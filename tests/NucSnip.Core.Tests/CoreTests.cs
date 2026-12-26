@@ -634,6 +634,20 @@ public class ShapeTests
     }
 
     [Fact]
+    public void Hops_ArcUpOnStraightLine_AndCutForArrowHead()
+    {
+        var a = A(AnnotationKind.PlainArrow, 0, 100, 200, 100); a.Hops = new List<int> { 90, 110 };
+        var p = LinePath.WithHops(a);
+        Assert.Equal(90, p.Min(q => q.Y), 3); Assert.Equal(100, p.Max(q => q.Y), 3);
+        Assert.Equal(200, p[p.Count - 1].X, 3);
+        Assert.True(p.Zip(p.Skip(1), (q, r) => r.X >= q.X - 1e-9).All(x => x));
+        LinePath.CutEnd(p, 12, new LinePath.P(188, 100)); Assert.Equal(188, p[p.Count - 1].X, 3);
+        var down = A(AnnotationKind.Line, 50, 200, 50, 0); down.Hops = new List<int> { 90, 110 };
+        Assert.Equal(60, LinePath.WithHops(down).Max(q => q.X), 3);
+        Assert.Equal(a.Hops, Json.Read<Annotation>(Json.Write(a)).Hops);
+    }
+
+    [Fact]
     public void Polyline_ClosesAndKeepsKindNumber()
     {
         var a = A(AnnotationKind.Polyline, 0, 0, 100, 100, "wygrodzenie"); a.Closed = true;
@@ -648,7 +662,7 @@ public class ShapeTests
     {
         var a = A(AnnotationKind.Line, 0, 0, 90, 60); a.Route = RouteKind.Curve;
         a.Points = new List<Pt> { new Pt(0, 0), new Pt(50, 0), new Pt(40, 60), new Pt(90, 60) };
-        var p = LinePath.Flatten(a); Assert.Equal(25, p.Count); Assert.Equal(90, p[24].X, 3);
+        var p = LinePath.Flatten(a); Assert.Equal(97, p.Count); Assert.Equal(90, p[96].X, 3);
         var m = LinePath.Middle(a); Assert.Equal(45, m.X, 3); Assert.Equal(30, m.Y, 3);
     }
 
