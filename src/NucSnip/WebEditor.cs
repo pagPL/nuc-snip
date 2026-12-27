@@ -24,8 +24,14 @@ namespace NucSnip
         double Dpi { get; }
         string CurrentFile { get; }
         Snip Existing { get; }
+        /// <summary>Czysta kartka: edytor zaczyna od prostokąta, nie od ramki z numerem.</summary>
+        bool Blank { set; }
+        /// <summary>Po zamknięciu program otwiera czystą kartkę („Nowy”, Ctrl+N).</summary>
+        bool NewRequested { get; }
+        /// <summary>Kasowanie zapisanych zrzutów (przycisk „Kasuj”).</summary>
+        Cleanup Cleanup { set; }
         void ApplyExisting(Snip snip);
-        /// <param name="autosave">zapis uwag bieżącego zdjęcia przed przejściem strzałką; zwraca tekst do pokazania</param>
+        /// <param name="autosave">zapis uwag bieżącego zdjęcia przed przejściem dalej; zwraca tekst do pokazania, błąd = wyjątek</param>
         void EnableBrowse(List<string> files, int index, Func<string, Loaded> loader, Func<string> autosave);
         void Append(Bitmap second, string source);
         Snip BuildSnip();
@@ -148,7 +154,8 @@ namespace NucSnip
         [DataMember] public string name = "";
         [DataMember] public int kind;
         [DataMember] public int dir;
-        [DataMember] public bool dirty;   // przy „step”: uwagi zmienione od wczytania zdjęcia
+        [DataMember] public bool images;  // przy „delete”: true = obrazy, false = pliki .md
+        [DataMember] public bool dirty;   // przy „step”, „new” i „delete”: uwagi zmienione od wczytania zdjęcia
         [DataMember] public List<Annotation> annotations;
         [DataMember] public bool original;   // dołącz zrzut bez oznaczeń (tylko ten zrzut)
         [DataMember] public bool textOnly;   // do AI idzie sam tekst ze zrzutu (tylko ten zrzut)
@@ -182,6 +189,9 @@ namespace NucSnip
         public Form Window => this;
         public OutputMode Mode { get; private set; }
         public Snip Existing { get; private set; }
+        public bool Blank { private get; set; }
+        public bool NewRequested { get; private set; }
+        public Cleanup Cleanup { private get; set; }
         public Bitmap Image => _image;
         public double Dpi => _dpi;
         public string CurrentFile => _files != null && _index >= 0 && _index < _files.Count ? _files[_index] : null;
@@ -264,7 +274,7 @@ namespace NucSnip
             _parts.Clear(); _parts.Add(source ?? ""); _sideBySide = true;
             _items = new List<Annotation>(); _kind = 0; _title = ""; _original = _textOnly = false;
             _files = null; _index = -1; _loader = null; _autosave = null;
-            Existing = null; Mode = OutputMode.Chat;
+            Existing = null; Mode = OutputMode.Chat; Blank = NewRequested = false; Cleanup = null;
             _agent = AgentSize.Target(image.Width, image.Height, dpi, settings.MaxLongEdge, settings.MaxPixels);
             Text = Brand.Id + " – " + (string.IsNullOrWhiteSpace(source) ? "zrzut" : source);
             Place(image.Width, image.Height);
@@ -391,6 +401,13 @@ namespace NucSnip
                     break;
                 case "trim": TakeState(m); Trim(); break;
                 case "step": TakeState(m); Step(m.dir, m.dirty); break;
+                case "new": TakeState(m); if (KeepNotes(m.dirty, out _)) CloseForNew(); break;
+                case "cleanup": PostCleanup(); break;
+                case "delete":
+                    TakeState(m);
+                    int session = _session;
+                    BeginInvoke((Action)(() => { if (session == _session && Visible) Delete(m.images, m.dirty); }));   // Windows może o coś zapytać – nie w trakcie wiadomości
+                    break;
             }
         }
 
@@ -579,7 +596,7 @@ namespace NucSnip
             b.Append(",\"settings\":{\"colorStatus\":").Append(Bool(_settings.ColorStatus)).Append(",\"compare\":").Append(Bool(_settings.CompareMode))
              .Append(",\"snap\":").Append(Bool(!_settings.SnapOff)).Append(",\"hops\":").Append(Bool(!_settings.HopsOff)).Append(",\"labels\":").Append(Bool(!_settings.HideLabels)).Append(",\"autostart\":").Append(Bool(AutostartSafe())).Append(",\"agentSmall\":").Append(Bool(_settings.AgentSizeOnClipboard))
              .Append(",\"lastColor\":").Append(Str(string.IsNullOrWhiteSpace(_settings.LastColor) ? Palette.Red : _settings.LastColor)).Append('}');
-            b.Append(",\"image\":").Append(ImageJson(true));
+            b.Append(",\"blank\":").Append(Bool(Blank)).Append(",\"image\":").Append(ImageJson(true));
             b.Append(",\"browse\":").Append(BrowseJson());
             return b.Append('}').ToString();
         }
@@ -665,8 +682,7 @@ namespace NucSnip
             if (_files == null || _files.Count == 0) return;
             int next = _index + delta;
             if (next < 0 || next >= _files.Count) return;
-            // bez pytania: zmienione uwagi zapisują się same (także usunięcie wszystkich z zapisanego zdjęcia)
-            string saved = dirty && (_items.Count > 0 || Existing != null) ? _autosave?.Invoke() : null;
+            if (!KeepNotes(dirty, out string saved)) return;
             Loaded img;
             try { img = _loader(_files[next]); }
             catch (Exception ex) { Post("{\"t\":\"toast\",\"text\":" + Str("Nie da się otworzyć: " + ex.Message) + "}"); return; }
@@ -680,6 +696,55 @@ namespace NucSnip
             if (img.Existing != null) ApplyExisting(img.Existing);
             PostImage(true, true);
             if (saved != null) Post("{\"t\":\"toast\",\"text\":" + Str(saved) + "}");
+        }
+
+        /// <summary>Bez pytania: zmienione uwagi przeglądanego zdjęcia zapisują się same (także usunięcie wszystkich). false = nie udało się, zostajemy.</summary>
+        bool KeepNotes(bool dirty, out string saved)
+        {
+            saved = null;
+            if (CurrentFile == null || !dirty || (_items.Count == 0 && Existing == null)) return true;
+            try { saved = _autosave?.Invoke(); return true; }
+            catch (Exception ex) { Post("{\"t\":\"toast\",\"text\":" + Str("Nie zapisano uwag: " + ex.Message) + "}"); return false; }
+        }
+
+        void CloseForNew()
+        {
+            if (!Visible) return;
+            NewRequested = true;
+            DialogResult = DialogResult.Cancel;
+        }
+
+        // ---------- kasowanie zapisanych zrzutów ----------
+
+        void PostCleanup()
+        {
+            if (Cleanup == null) return;
+            try { Post("{\"t\":\"cleanup\",\"images\":" + Cleanup.Images + ",\"notes\":" + Cleanup.Notes + ",\"folder\":" + Str(Cleanup.Folder) + "}"); }
+            catch (Exception ex) { Post("{\"t\":\"toast\",\"text\":" + Str("Nie da się przejrzeć folderu: " + ex.Message) + "}"); }
+        }
+
+        void Delete(bool images, bool dirty)
+        {
+            if (Cleanup == null) return;
+            // świeże uwagi z kasowanego zrzutu najpierw na dysk – razem z nim trafią do Kosza, więc da się je przywrócić
+            if (images && CurrentFile != null && EditStore.Has(CurrentFile) && !KeepNotes(dirty, out _)) return;
+            string text;
+            try
+            {
+                Cleanup.Delete(images, Handle, out int gone, out int left);
+                text = (images ? "Obrazy w Koszu: " : "Pliki MD w Koszu: ") + gone + (left > 0 ? " · nie udało się skasować: " + left : "");
+            }
+            catch (Exception ex) { text = "Nie udało się skasować: " + ex.Message; }
+            if (_files != null)
+            {
+                string now = CurrentFile;
+                _files.RemoveAll(f => !File.Exists(f));
+                _index = _files.IndexOf(now);
+                if (_index < 0) { CloseForNew(); return; }   // skasowane zdjęcie było na ekranie
+                BrowseTitle();
+                Post("{\"t\":\"browse\",\"browse\":" + BrowseJson() + "}");
+            }
+            Post("{\"t\":\"toast\",\"text\":" + Str(text) + "}");
         }
 
         FormWindowState _wasState; Rectangle _wasBounds;

@@ -54,6 +54,9 @@ namespace NucSnip
         public Form Window => this;
         public void HideForCapture(bool hide) => Opacity = hide ? 0 : 1;
         public OutputMode Mode { get; private set; }
+        public bool Blank { private get; set; }
+        public bool NewRequested { get; private set; }
+        public Cleanup Cleanup { private get; set; }   // kasowanie jest tylko w nowym edytorze
         public List<Annotation> Annotations => _canvas.Items;
         public SnipKind Kind => (SnipKind)_kind.SelectedIndex;
         public string SnipTitle => _title.Text.Trim();
@@ -319,7 +322,7 @@ namespace NucSnip
             int next = _index + delta;
             if (next < 0 || next >= _files.Count) return;
             // bez pytania: uwagi zapisują się same
-            if (_canvas.Items.Count > 0) _autosave?.Invoke();
+            if (!KeepNotes()) return;
             Loaded img;
             try { img = _loader(_files[next]); }
             catch (Exception ex) { MessageBox.Show(this, "Nie da się otworzyć: " + ex.Message, Brand.Id); return; }
@@ -337,6 +340,13 @@ namespace NucSnip
             RebuildNotes(); UpdateBrowseTitle();
             if (img.Existing != null) ApplyExisting(img.Existing);
             _canvas.Focus();
+        }
+
+        bool KeepNotes()
+        {
+            if (_files == null || _canvas.Items.Count == 0) return true;
+            try { _autosave?.Invoke(); return true; }
+            catch (Exception ex) { MessageBox.Show(this, "Nie zapisano uwag: " + ex.Message, Brand.Id); return false; }
         }
 
         /// <summary>Przycina obraz do obszaru wokół znaczników (z marginesem).</summary>
@@ -614,6 +624,7 @@ namespace NucSnip
                     case Keys.Control | Keys.Enter: Finish(OutputMode.ClaudeCode); return true;
                     case Keys.Control | Keys.Shift | Keys.Enter: Finish(OutputMode.People); return true;
                     case Keys.Control | Keys.S: Finish(OutputMode.SaveOnly); return true;
+                    case Keys.Control | Keys.N: if (KeepNotes()) { NewRequested = true; DialogResult = DialogResult.Cancel; } return true;
                     case Keys.F1: ToggleLabels(); return true;
                     case Keys.Escape:
                         // Esc w polu uwagi = wróć do rysowania (litery R/A/N/V… znów są narzędziami)

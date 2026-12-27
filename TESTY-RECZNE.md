@@ -37,6 +37,11 @@ Zaznaczaj [x]. Najpierw `zbuduj.bat` (testy automatyczne rdzenia muszą przejś�
 - [ ] Rozmyte słowo w „tylko tekst” to `[ukryte]`.
 - [ ] K: lupa z kodem koloru, klik dodaje uwagę z kodem. H: zakreślenie w zapisanym PNG wygląda jak w edytorze.
 
+- [ ] Win+Shift+S ➜ Enter ➜ Ctrl+N: biała kartka, od razu rysuje się prostokąt; Enter kopiuje i zapisuje jak zrzut.
+- [ ] Ctrl+N przy opisanym zrzucie: zrzut z uwagami jest w folderze, na ekranie czysta kartka.
+- [ ] „Kasuj” ➜ „Skasuj obrazy”: obrazy programu są w Koszu, `.md` i zrzuty Windows zostały. Potem „Skasuj pliki MD”.
+- [ ] Przywrócenie z Kosza (razem z plikami z `.snip`) ➜ zrzut otwiera się ze znacznikami.
+
 ## Zapis i schowek
 - [ ] Enter ➜ w folderze zrzutów Windows są PNG z adnotacjami i `.md` o tej samej nazwie.
 - [ ] **claude.ai (Chrome/Edge)**: Ctrl+V wkleja obraz. Czy wkleił się też tekst uwag? ……… Jeśli nie: Win+V ➜ wpis z tekstem.

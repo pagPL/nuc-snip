@@ -9,6 +9,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
 - Nowa ikona i logo programu.
 
 ### Dodane
+- Czysta kartka: „Nowy” albo Ctrl+N w edytorze (też w menu ikony) otwiera białą stronę na schemat. To, co było na ekranie,
+  zapisuje się samo. Gdy folder zrzutów jest pusty, Enter w nakładce też otwiera czystą kartkę.
+- „Kasuj”: usuwa z folderu zrzutów pliki zapisane przez program, osobno obrazy i osobno pliki `.md`. Trafiają do Kosza;
+  cudze pliki i foldery projektów zostają.
 - „Tylko tekst, bez obrazu”: AI dostaje odczytany ze zrzutu tekst (rozpoznawanie wbudowane w Windows, bez internetu) zamiast
   obrazu. `[1]` pokazuje miejsce uwagi 1, `==…==` zakreślenie, a rozmyte słowa nie wychodzą. Wybór dla jednego zrzutu.
 - Zamazywanie e-maili i telefonów jednym kliknięciem (boczny pasek albo Shift+M). Gdy na zrzucie coś zamazano, e-maile

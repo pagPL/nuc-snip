@@ -225,6 +225,9 @@ body.nolabels .grid2 .btn span small { display: none; }
 #modal h3 { margin: 0; font-size: 16px; }
 #modal .acts { display: flex; justify-content: flex-end; gap: 8px; }
 #modal .acts .btn { width: auto; padding: 0 16px; box-shadow: none; }
+#modal .acts.stack { display: grid; justify-content: stretch; }
+#modal .acts.stack .btn { width: 100%; justify-content: center; text-align: center; }
+#modal .btn:disabled { opacity: .45; cursor: default; border-color: var(--border); }
 #toast { position: fixed; left: 50%; bottom: 54px; transform: translateX(-50%); background: #1f2023; color: #fff; padding: 8px 14px; border-radius: 9px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
 #toast.show { opacity: 1; }
 </style>
@@ -232,6 +235,8 @@ body.nolabels .grid2 .btn span small { display: none; }
 <body>
 <header id="top">
   <div id="brand"><span id="brandTitle">NUC Snip</span></div>
+  <button class="tb" id="newPage" title="Czysta kartka do rysowania schematu (Ctrl+N). To, co masz teraz, zapisze się samo."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M12 11v6M9 14h6"/></svg><span>Nowy</span><kbd>Ctrl+N</kbd></button>
+  <button class="tb" id="cleanup" title="Skasuj zapisane zrzuty: obrazy albo pliki MD (do Kosza)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg><span>Kasuj</span></button>
   <div id="browse"><button class="tb" data-act="prev" title="Poprzednie zdjęcie (←)">‹</button><span id="browsePos"></span><button class="tb" data-act="next" title="Następne zdjęcie (→)">›</button><div class="sep"></div></div>
   <div id="tools"></div>
 </header>
@@ -310,6 +315,7 @@ const S = {
   color: "#E5262B", undo: [], redo: [],
   img: null, w: 1, h: 1, unit: 1, zoom: 1, fit: true,
   palette: [], settings: { snap: true, hops: true, colorStatus: true, compare: true, labels: true, agentSmall: true },
+  blank: false, toolBefore: null,                     // czysta kartka; narzędzie, które wraca przy następnym zrzucie
   agent: { w: 1, h: 1 }, kinds: [], kind: 0, projects: [], project: "",
 };
 const $ = id => document.getElementById(id);
@@ -1499,6 +1505,24 @@ document.querySelectorAll(".switch").forEach(el => el.onclick = () => toggle(el.
 document.querySelectorAll("[data-act]").forEach(b => b.onclick = () => step(b.dataset.act === "prev" ? -1 : 1));
 /** Strzałka = następne zdjęcie, bez pytania: zmienione uwagi program zapisuje sam (wrócisz do nich strzałką). */
 function step(dir) { if (busy()) return; endPoly(); clearTimeout(stateTimer); send({ t: "step", dir, dirty: S.dirty, ...stateMsg() }); }
+$("newPage").onclick = blankPage;
+$("cleanup").onclick = () => { if (!busy()) send({ t: "cleanup" }); };
+/** Czysta kartka: program zapisuje to, co już jest, i otwiera białą stronę. */
+function blankPage() {
+  if (busy()) return;
+  endPoly();
+  if (S.blank && !S.items.length && !$("title").value.trim()) { toast("To już jest czysta kartka"); stage.focus(); return; }
+  clearTimeout(stateTimer); send({ t: "new", dirty: S.dirty, ...stateMsg() });
+}
+/** Enter = Anuluj: kasowanie wymaga kliknięcia w konkretny przycisk. */
+function askCleanup(m) {
+  if (modalOpen()) return;
+  const del = images => () => { endPoly(); clearTimeout(stateTimer); send({ t: "delete", images, dirty: S.dirty, ...stateMsg() }); };
+  modal("Skasować zapisane zrzuty?", '<div style="font-size:13px;color:var(--muted)">Tylko pliki zapisane przez ten program w folderze:<br><b id="mFolder" style="overflow-wrap:anywhere"></b><br>Trafią do Kosza. Inne zdjęcia i foldery projektów zostają.</div>',
+    [["Skasuj obrazy (" + m.images + ")", false, del(true)], ["Skasuj pliki MD (" + m.notes + ")", false, del(false)], ["Anuluj", true]]);
+  $("mFolder").textContent = m.folder; $("mActs").classList.add("stack");
+  const b = $("mActs").children; b[0].disabled = !m.images; b[1].disabled = !m.notes;
+}
 function toggle(k) {
   S.settings[k] = !S.settings[k]; send({ t: "setting", key: k, value: String(S.settings[k]) }); refreshSwitches();
   if (k === "colorStatus") rebuildNotesKeep();
@@ -1508,7 +1532,7 @@ function refreshSwitches() {
   document.body.classList.toggle("nolabels", !S.settings.labels);
   responsive();
 }
-function responsive() { document.body.classList.toggle("compact", !S.settings.labels || window.innerWidth < 1500); }
+function responsive() { document.body.classList.toggle("compact", !S.settings.labels || window.innerWidth < 1600); }
 window.addEventListener("resize", responsive);
 const tok = (w, h) => Math.ceil(w * h / 750);
 function refreshSize() {
@@ -1529,7 +1553,7 @@ function showTokens(t) {
 
 // ================= okienka =================
 function modal(title, bodyHtml, acts) {
-  $("mTitle").textContent = title; $("mBody").innerHTML = bodyHtml; const a = $("mActs"); a.innerHTML = "";
+  $("mTitle").textContent = title; $("mBody").innerHTML = bodyHtml; const a = $("mActs"); a.innerHTML = ""; a.classList.remove("stack");
   acts.forEach(([label, main, fn]) => { const b = document.createElement("button"); b.className = "btn" + (main ? " main" : ""); b.innerHTML = "<span>" + label + "</span>"; b.onclick = () => { closeModal(); fn && fn(); }; a.appendChild(b); });
   $("modal").classList.add("show");
 }
@@ -1555,6 +1579,7 @@ document.addEventListener("keydown", e => {
     if (act) { e.preventDefault(); act(); return; }
   }
   if (e.altKey && !e.ctrlKey) { const p = S.palette.find(p => p.key === k); if (p) { e.preventDefault(); recolor(p.hex); return; } }
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && k === "N") { e.preventDefault(); if (!e.repeat) blankPage(); return; }
   if (e.key === "Enter" && typing && document.activeElement.tagName !== "SELECT") {
     // pisząc opis, każdy Enter (także z Ctrl/Shift) tylko kończy pisanie – wysyła dopiero następny Enter
     e.preventDefault(); doneTyping(); return;
@@ -1619,6 +1644,9 @@ async function onHost(m) {
       applyBrand(m.brand); S.palette = m.palette; S.kinds = m.kinds; S.kind = m.kind || 0; S.projects = m.projects || []; S.project = m.project || "";
       Object.assign(S.settings, m.settings); S.color = m.settings.lastColor || S.palette[0].hex;
       $("title").value = m.title || ""; S.original = !!m.original; S.textOnly = !!m.textOnly; if (S.textOnly) waitText(); redacting = null;
+      S.blank = !!m.blank;
+      if (S.blank) { if (S.toolBefore === null) S.toolBefore = S.tool; S.tool = K.Rect; S.move = S.cut = S.pick = false; }
+      else if (S.toolBefore !== null) { S.tool = S.toolBefore; S.toolBefore = null; }
       buildToolbar(); fillProjects(); fillKinds(); refreshSwitches();
       await loadImage(m.image);
       $("browse").classList.toggle("show", !!m.browse); if (m.browse) $("browsePos").textContent = (m.browse.index + 1) + " / " + m.browse.count;
@@ -1629,6 +1657,8 @@ async function onHost(m) {
       if (m.title !== undefined) { $("title").value = m.title; S.kind = m.kind || 0; S.original = !!m.original; S.textOnly = !!m.textOnly; if (S.textOnly) waitText(); fillKinds(); refreshSize(); }
       if (m.browse) $("browsePos").textContent = (m.browse.index + 1) + " / " + m.browse.count;
       changed(false, true); if (m.image.annotations) S.dirty = false; break;
+    case "browse": $("browsePos").textContent = (m.browse.index + 1) + " / " + m.browse.count; break;
+    case "cleanup": askCleanup(m); break;
     case "tokens": showTokens(m); break;
     case "clear": S.img = null; S.items = []; select(-1); S.area = null; S.clip = null; S.edit = null; S.undo = []; S.redo = []; patches.clear(); S.textOnly = false; redacting = null; $("ocrText").textContent = ""; if (S.pick) setMode(false, false); ctx.clearRect(0, 0, cv.width, cv.height); $("notes").innerHTML = ""; closeModal(); break;
     case "toast": toast(m.text); break;

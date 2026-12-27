@@ -89,6 +89,7 @@ namespace NucSnip
             var active = nb.Active;
             m.Items.Add(new ToolStripMenuItem("Zrzut  (" + HotkeyLabel + ")", null, (s, e) => Capture()) { Font = new Font(m.Font, FontStyle.Bold) });
             m.Items.Add("Przeglądaj zrzuty (ostatnie zdjęcie, ← →)", null, (s, e) => OpenLatest());
+            m.Items.Add("Czysta kartka (w edytorze Ctrl+N)", null, (s, e) => OpenBlank());
             m.Items.Add("Zrzut za 3 s (żeby otworzyć menu / dymek)", null, (s, e) => Delayed(3));
             if (_last != null) m.Items.Add("Kopiuj ostatni zrzut ponownie", null, (s, e) => CopyLast());
             var recent = Recent.Alive(_settings.RecentSnips);
@@ -391,27 +392,54 @@ namespace NucSnip
         }
 
         /// <param name="draft">przywracany szkic: znaczniki i uwagi wracają do edytora</param>
-        void Edit(Grab grab, DateTime taken, Snip draft = null)
+        /// <param name="blank">czysta kartka zamiast zrzutu</param>
+        void Edit(Grab grab, DateTime taken, Snip draft = null, bool blank = false)
         {
             var win = grab.Window;
             using (var ed = Editors.Create(_settings.ClassicEditor, grab.Crop, grab.Dpi, Source(win), _settings, SaveSettings))
             {
+                ed.Blank = blank; ed.Cleanup = new Cleanup(Notebook.ScreenshotsFolder);
                 if (draft != null) ed.ApplyExisting(draft);
                 _editor = ed;
                 var result = ed.ShowDialog();
                 _editor = null;
-                if (result != DialogResult.OK) { KeepDraft(ed, grab, taken); return; }
+                bool ok = result == DialogResult.OK;
+                if (ed.NewRequested) _ui.BeginInvoke((Action)OpenBlank);
                 var snip = ed.BuildSnip();
+                // „Nowy”: to, co już opisane albo narysowane, zapisuje się samo
+                if (!ok && !(ed.NewRequested && Recent.WorthKeeping(snip))) { KeepDraft(ed, grab, taken); return; }
+                var mode = ok ? ed.Mode : OutputMode.SaveOnly;
                 snip.Taken = taken;
                 snip.AppName = win?.App ?? "";
                 snip.WindowTitle = win?.Title ?? "";
                 snip.Document = grab.Doc.Document; snip.Location = grab.Doc.Location;
-                var r = Output.Save(ed.Image, snip, grab.Dpi, ed.Mode, _settings, Notebook);
-                _last = snip; _lastPng = r.PngPath; _lastMode = ed.Mode == OutputMode.SaveOnly ? OutputMode.Chat : ed.Mode; _lastDpi = grab.Dpi;
+                Output.Result r;
+                try { r = Output.Save(ed.Image, snip, grab.Dpi, mode, _settings, Notebook); }
+                catch when (!ok) { KeepDraft(ed, grab, taken); throw; }
+                _last = snip; _lastPng = r.PngPath; _lastMode = mode == OutputMode.SaveOnly ? OutputMode.Chat : mode; _lastDpi = grab.Dpi;
                 Remember(r.PngPath);
                 SaveSettings();
                 Tip(r.Message, ToolTipIcon.Info);
             }
+        }
+
+        // ---------- czysta kartka ----------
+
+        /// <summary>Biała kartka na schemat; dalej działa jak zwykły zrzut (Enter kopiuje i zapisuje, „+” powiększa).</summary>
+        void OpenBlank()
+        {
+            if (_busy) { _editor?.Window.Activate(); return; }
+            _busy = true;
+            try
+            {
+                double dpi = Math.Max(1.0, Native.ScaleAt(Cursor.Position));
+                var page = new Bitmap((int)(1200 * dpi), (int)(800 * dpi), System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(page)) g.Clear(Color.White);
+                using (var grab = new Grab { Crop = page, Dpi = dpi, Window = new Native.WindowInfo { App = "czysta kartka" } })
+                    Edit(grab, DateTime.Now, null, true);
+            }
+            catch (Exception ex) { Tip("Błąd: " + ex.Message, ToolTipIcon.Error); }
+            finally { _busy = false; _editor = null; }
         }
 
         // ---------- przeglądarka zrzutów ----------
@@ -454,7 +482,7 @@ namespace NucSnip
         void OpenLatest()
         {
             var files = Browse.Images(BrowseFolder);
-            if (files.Count == 0) { Tip("Brak zdjęć w: " + BrowseFolder, ToolTipIcon.Warning); return; }
+            if (files.Count == 0) { OpenBlank(); return; }   // pusty folder (np. po skasowaniu zrzutów)
             OpenFile(files.Last());
         }
 
@@ -473,11 +501,13 @@ namespace NucSnip
                 var first = LoadForEdit(path);
                 using (var ed = Editors.Create(_settings.ClassicEditor, first.Image, first.Dpi, Path.GetFileName(path), _settings, SaveSettings))
                 {
+                    ed.Cleanup = new Cleanup(Notebook.ScreenshotsFolder);
                     ed.EnableBrowse(files, i, LoadForEdit, () => AutoSave(ed));
                     ed.ApplyExisting(first.Existing);
                     _editor = ed;
                     var result = ed.ShowDialog();
                     _editor = null;
+                    if (ed.NewRequested) _ui.BeginInvoke((Action)OpenBlank);
                     if (result == DialogResult.OK)
                     {
                         var r = SaveBrowsed(ed, ed.Mode);
@@ -520,11 +550,7 @@ namespace NucSnip
         }
 
         /// <summary>Strzałka do innego zdjęcia: uwagi zapisują się same, bez pytania (wrócisz do nich strzałką).</summary>
-        string AutoSave(ISnipEditor ed)
-        {
-            try { return "Zapisano uwagi: " + Path.GetFileName(SaveBrowsed(ed, OutputMode.SaveOnly).PngPath); }
-            catch (Exception ex) { return "Nie zapisano uwag: " + ex.Message; }
-        }
+        string AutoSave(ISnipEditor ed) => "Zapisano uwagi: " + Path.GetFileName(SaveBrowsed(ed, OutputMode.SaveOnly).PngPath);
 
         void ChooseBrowseFolder()
         {
