@@ -43,6 +43,7 @@ namespace NucSnip
             }
             _icon = new NotifyIcon { Icon = AppIcon(), Text = Brand.Id + " (" + HotkeyLabel + ")", Visible = true };
             _icon.ContextMenuStrip = new ContextMenuStrip();
+            _icon.ContextMenuStrip.Font = Theme.Font(_icon.ContextMenuStrip.Font.SizeInPoints * _icon.ContextMenuStrip.DeviceDpi / 72f * 1.05f);
             _icon.ContextMenuStrip.Opening += (s, e) => { ReloadSettings(); BuildMenu(); };
             _icon.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Capture(); };
             BuildMenu();
@@ -157,6 +158,8 @@ namespace NucSnip
             }) { Checked = SafeAutostart() });
             m.Items.Add("Ustawienia (plik; skrót zmienia się po ponownym uruchomieniu)", null, (s, e) => { SaveSettings(); Process.Start("notepad.exe", "\"" + _settingsPath + "\""); });
             m.Items.Add("Zakończ", null, (s, e) => ExitThread());
+            Theme.Light = _settings.LightTheme;
+            MenuLook.Apply(m);
         }
 
         static string Short(string t) => t.Length > 30 ? t.Substring(0, 29) + "…" : t;

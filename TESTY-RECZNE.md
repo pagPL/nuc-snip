@@ -19,6 +19,8 @@ Zaznaczaj [x]. Najpierw `zbuduj.bat` (testy automatyczne rdzenia muszą przejś�
 
 ## Edytor
 - [ ] R/A/N/B/T/M zmieniają narzędzie; ramka, strzałka, numer, dymek, tekst, rozmycie rysują się.
+- [ ] Słońce / księżyc w prawym górnym rogu: całe okno razem z belką zmienia motyw; po ponownym uruchomieniu zostaje wybrany.
+- [ ] Windows 11: belka okna z efektem Mica (lekko w kolorze tapety), zaokrąglone rogi; menu przy zegarze i „Nowy projekt…” w tym samym motywie.
 - [ ] Po narysowaniu kursor skacze do pola uwagi; numer na obrazku = numer na liście.
 - [ ] Dymek: tekst z pola pojawia się na obrazku na bieżąco.
 - [ ] Strzałka i dymek: start = wskazany punkt, puszczenie = miejsce numeru/dymku.

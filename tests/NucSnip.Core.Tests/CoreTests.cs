@@ -187,12 +187,13 @@ public class NotebookTests : IDisposable
     {
         Directory.CreateDirectory(_dir);
         string f = Path.Combine(_dir, Settings.FileName);
-        var s = new Settings { ActiveProject = "x" };
+        var s = new Settings { ActiveProject = "x", LightTheme = true };
         s.Projects.Add(new Project { Name = "x" });
         Json.Save(f, s);
         Json.Save(f, s); // nadpisanie
         var r = Settings.Load(f);
         Assert.Equal("x", r.ActiveProject);
+        Assert.True(r.LightTheme);
         Assert.Single(r.Projects);
 
         File.WriteAllText(f, "{zepsute");
