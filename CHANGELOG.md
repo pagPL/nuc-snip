@@ -6,10 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
 ## [Nieopublikowane]
 
 ### Zmienione
+- Wygląd Windows 11: belka okna w motywie z efektem Mica, przełączniki, rogi i cieńsze ikony jak w systemie, menu przy zegarze
+  i małe okienka w tym samym motywie. W Windows 10 wszystko działa, tylko bez Mica i zaokrągleń.
 - Nowa ikona i logo programu.
 - Pasek edytora bez nazwy programu: logo i nazwa są na belce okna.
 
 ### Dodane
+- Jasny i ciemny motyw edytora: ikona słońca / księżyca w prawym górnym rogu, wybór zapamiętany. Na start ciemny.
+  Nie zmienia zrzutu ani zapisanych obrazów.
 - Czysta kartka: „Nowy” albo Ctrl+N w edytorze (też w menu ikony) otwiera białą stronę na schemat. To, co było na ekranie,
   zapisuje się samo. Gdy folder zrzutów jest pusty, Enter w nakładce też otwiera czystą kartkę.
 - „Kasuj”: usuwa z folderu zrzutów pliki zapisane przez program, osobno obrazy i osobno pliki `.md`. Trafiają do Kosza;

@@ -26,6 +26,7 @@ namespace NucSnip
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hWnd, int attr, out RECT value, int size);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hWnd, int attr, out int value, int size);
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hWnd, int attr, ref int value, int size);
         [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT pt, uint flags);
         [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr hmon, int type, out uint dpiX, out uint dpiY);
         [DllImport("shell32.dll")] static extern int SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid id, uint flags, IntPtr token, out IntPtr path);
@@ -103,6 +104,26 @@ namespace NucSnip
             catch { }
             return 1.0;
         }
+
+        static bool Dwm(IntPtr hWnd, int attr, int value)
+        {
+            try { return DwmSetWindowAttribute(hWnd, attr, ref value, sizeof(int)) == 0; } catch { return false; }
+        }
+
+        /// <summary>
+        /// Belka okna w motywie programu: Mica (Windows 11 22H2+), w starszym Windows 11 kolor paska edytora,
+        /// w Windows 10 sama ciemna / jasna belka. Czego system nie zna, tego nie zmienia.
+        /// </summary>
+        public static void ThemeFrame(IntPtr hWnd, bool dark, Color bar)
+        {
+            Dwm(hWnd, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, dark ? 1 : 0);
+            Dwm(hWnd, 33 /*DWMWA_WINDOW_CORNER_PREFERENCE*/, 2 /*DWMWCP_ROUND*/);
+            if (!Dwm(hWnd, 38 /*DWMWA_SYSTEMBACKDROP_TYPE*/, 2 /*DWMSBT_MAINWINDOW = Mica*/))
+                Dwm(hWnd, 35 /*DWMWA_CAPTION_COLOR*/, ColorTranslator.ToWin32(bar));
+        }
+
+        /// <summary>Zaokrąglone rogi menu (Windows 11). false = system tego nie umie.</summary>
+        public static bool RoundMenu(IntPtr hWnd) => Dwm(hWnd, 33, 3 /*DWMWCP_ROUNDSMALL*/);
 
         static readonly Guid FOLDERID_Screenshots = new Guid("b7bede81-df94-4682-a7d8-57a52620b86f");
 

@@ -277,8 +277,18 @@ namespace NucSnip
             Existing = null; Mode = OutputMode.Chat; Blank = NewRequested = false; Cleanup = null;
             _agent = AgentSize.Target(image.Width, image.Height, dpi, settings.MaxLongEdge, settings.MaxPixels);
             Text = Brand.Id + " – " + (string.IsNullOrWhiteSpace(source) ? "zrzut" : source);
+            ApplyTheme();
             Place(image.Width, image.Height);
             DialogResult = DialogResult.None;
+        }
+
+        /// <summary>Belka okna i tło pod stroną w kolorze motywu (stronę maluje editor.html).</summary>
+        void ApplyTheme()
+        {
+            BackColor = _settings.LightTheme ? Brand.SideBg : Brand.CanvasBg;
+            _web.DefaultBackgroundColor = BackColor;
+            Theme.Light = _settings.LightTheme;
+            Native.ThemeFrame(Handle, !Theme.Light, Theme.Bar);
         }
 
         /// <summary>Pełny ekran, jeśli ostatnio był; inaczej okno na miarę zrzutu (+ pasek i panel), w granicach ekranu.</summary>
@@ -430,6 +440,7 @@ namespace NucSnip
                 case "compare": _settings.CompareMode = on; break;
                 case "snap": _settings.SnapOff = !on; break;
                 case "hops": _settings.HopsOff = !on; break;
+                case "light": _settings.LightTheme = on; ApplyTheme(); break;
                 case "labels": _settings.HideLabels = !on; break;
                 case "autostart":
                     try { TrayApp.Autostart = on; } catch (Exception ex) { Post("{\"t\":\"toast\",\"text\":" + Str("Autostart: " + ex.Message) + "}"); }
@@ -594,7 +605,7 @@ namespace NucSnip
             b.Append(",\"project\":").Append(Str(_settings.ActiveProject ?? ""));
             b.Append(",\"title\":").Append(Str(_title)).Append(",\"original\":").Append(Bool(_original)).Append(",\"textOnly\":").Append(Bool(_textOnly));
             b.Append(",\"settings\":{\"colorStatus\":").Append(Bool(_settings.ColorStatus)).Append(",\"compare\":").Append(Bool(_settings.CompareMode))
-             .Append(",\"snap\":").Append(Bool(!_settings.SnapOff)).Append(",\"hops\":").Append(Bool(!_settings.HopsOff)).Append(",\"labels\":").Append(Bool(!_settings.HideLabels)).Append(",\"autostart\":").Append(Bool(AutostartSafe())).Append(",\"agentSmall\":").Append(Bool(_settings.AgentSizeOnClipboard))
+             .Append(",\"snap\":").Append(Bool(!_settings.SnapOff)).Append(",\"hops\":").Append(Bool(!_settings.HopsOff)).Append(",\"light\":").Append(Bool(_settings.LightTheme)).Append(",\"labels\":").Append(Bool(!_settings.HideLabels)).Append(",\"autostart\":").Append(Bool(AutostartSafe())).Append(",\"agentSmall\":").Append(Bool(_settings.AgentSizeOnClipboard))
              .Append(",\"lastColor\":").Append(Str(string.IsNullOrWhiteSpace(_settings.LastColor) ? Palette.Red : _settings.LastColor)).Append('}');
             b.Append(",\"blank\":").Append(Bool(Blank)).Append(",\"image\":").Append(ImageJson(true));
             b.Append(",\"browse\":").Append(BrowseJson());

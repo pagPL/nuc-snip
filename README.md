@@ -80,6 +80,7 @@ ten jeden plik; ustawienia (`nuc-snip-ustawienia.json`) leżą obok niego.
 | edytor, boczny pasek | G, O | przyciąganie strzałek do kształtów (włącznik), odwrócenie zaznaczonej strzałki. Obok: łącznik prosty, łamany, łukowy (dla następnego; gotowy po zaznaczeniu V) i mostki na skrzyżowaniach |
 | edytor | „+” na krawędzi obrazu | białe miejsce do rysowania z tej strony, bez skalowania (Shift – zabierz; przycisk na pasku – dookoła) |
 | edytor, boczny pasek | W | wycinek zrzutu: zaznacz kawałek obrazu i przeciągnij w nowe miejsce (z Ctrl – kopia), Delete usuwa |
+| edytor | ikona słońca / księżyca (prawy górny róg) | jasny albo ciemny motyw okna, zapamiętany; zrzutu nie zmienia |
 | edytor | **Ctrl+N** albo „Nowy” | czysta kartka na schemat (też w menu ikony). To, co było na ekranie, zapisuje się samo |
 | edytor | przycisk „Kasuj” | skasuj zapisane zrzuty z folderu zrzutów: osobno obrazy, osobno pliki `.md`. Tylko pliki tego programu, do Kosza; foldery projektów zostają |
 | edytor | Ctrl+C / X / V, Ctrl+D, Ctrl+A | kopiuj, wytnij, wklej, powiel, zaznacz wszystko; V + przeciągnięcie po pustym albo Shift+klik zaznacza kilka |

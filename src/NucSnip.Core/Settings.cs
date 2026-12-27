@@ -49,6 +49,8 @@ namespace NucSnip.Core
         /// <summary>Kolor = status zgłoszenia (czerwony do poprawy, pomarańczowy do sprawdzenia, zielony OK).</summary>
         [DataMember] public bool ColorStatus = true;
         [DataMember] public bool HideLabels;
+        /// <summary>Jasny motyw edytora (domyślnie ciemny).</summary>
+        [DataMember] public bool LightTheme;
         /// <summary>Wyłączone przyciąganie strzałek do kształtów (domyślnie działa).</summary>
         [DataMember] public bool SnapOff;
         /// <summary>Wyłączone mostki na skrzyżowaniach łączników (domyślnie działają).</summary>
