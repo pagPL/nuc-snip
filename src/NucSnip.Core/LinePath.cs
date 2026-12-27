@@ -117,13 +117,13 @@ namespace NucSnip.Core
             path.Add(baseAt);
         }
 
-        /// <summary>Punkt w połowie długości – tam stoi napis łącznika.</summary>
+        /// <summary>Punkt w połowie długości (albo w LabelAt) – tam stoi napis łącznika.</summary>
         public static P Middle(Annotation a)
         {
             var p = Flatten(a);
             double total = 0;
             for (int i = 1; i < p.Count; i++) total += Dist(p[i - 1], p[i]);
-            double left = total / 2;
+            double left = total * (a.LabelAt > 0 ? a.LabelAt / 1e6 : 0.5);
             for (int i = 1; i < p.Count; i++)
             {
                 double d = Dist(p[i - 1], p[i]);

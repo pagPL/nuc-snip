@@ -5,6 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
 
 ## [Nieopublikowane]
 
+### Dodane
+- Rozgałęzienia łączników: zacznij albo skończ linię na innym łączniku. Kropka = połączenie, mostek = linie tylko się mijają.
+  Odgałęzienie idzie za łącznikiem, a kropkę można po nim przesuwać.
+- Kopiowanie stylu (pędzel jak w Visio): kolor, grubość i wypełnienie. Dwuklik w pędzel – wiele obiektów; Ctrl+Shift+C / V.
+- Linie pomocnicze przy przesuwaniu bloków: równe krawędzie, środki i odstępy (G wyłącza). Pasek układu nad kartką, gdy
+  zaznaczono kilka rzeczy: 6 wyrównań i równe odstępy.
+- Grupowanie: Ctrl+G, Ctrl+Shift+G rozgrupowuje. Klik zaznacza całą grupę, drugi klik jeden element.
+
+### Zmienione
+- Opis łącznika (dwuklik) omija kropki odgałęzień.
+
 ## [0.3.0] – 2026-12-27
 
 ### Dodane

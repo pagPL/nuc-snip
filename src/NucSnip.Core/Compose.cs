@@ -149,6 +149,8 @@ namespace NucSnip.Core
             }
             a.A = new Pt(ax, ay); a.B = new Pt(bx, by);
             if (g != Grip.Whole && a.IsLine) a.Hops = null;
+            if (g == Grip.A && a.AtA > 0) a.GlueA = a.AtA = 0;   // koniec zdjęty z łącznika – bez kropki
+            if (g == Grip.B && a.AtB > 0) a.GlueB = a.AtB = 0;
             if (a.Points == null) return;
             if (g == Grip.Whole) for (int i = 0; i < a.Points.Count; i++) a.Points[i] = new Pt(a.Points[i].X + dx, a.Points[i].Y + dy);
             else if (a.IsLine) a.Points = null;   // prosty edytor nie liczy trasy – po przesunięciu końca linia jest prosta

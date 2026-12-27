@@ -28,6 +28,9 @@ Zaznaczaj [x]. Najpierw `zbuduj.bat` (testy automatyczne rdzenia muszą przejś�
 - [ ] Boczny pasek: kształty, kolory, grubości i wypełnienie rysują się; dwuklik na kształcie ➜ napis.
 - [ ] Strzałka od kształtu do kształtu przyczepia się i idzie za nim; łamana i łukowa w zapisanym PNG wyglądają jak w edytorze. O odwraca.
 - [ ] Krzyżujące się łączniki: półokrągły mostek w edytorze i w zapisanym PNG; wybór typu podczas rysowania nie zmienia poprzedniego.
+- [ ] Linia zaczęta na innym łączniku: kropka w edytorze i w zapisanym PNG; po przesunięciu bloku kropka zostaje na łączniku.
+- [ ] Pędzel i Ctrl+Shift+C / V przenoszą kolor, grubość i wypełnienie.
+- [ ] Przesuwany blok łapie równe krawędzie i odstępy (różowe linie); pasek układu wyrównuje kilka bloków; Ctrl+G grupuje.
 - [ ] Polilinia 9: Enter kończy (nie wysyła), klik w pierwszy punkt zamyka.
 - [ ] „+” na krawędzi dodaje białe miejsce; po Enter jest ono też w schowku i w zapisanym PNG; Ctrl+Z cofa.
 - [ ] V: przeciągnięcie po pustym zaznacza kilka, Ctrl+C / X / V / D działają, Ctrl + przeciągnięcie robi kopię.

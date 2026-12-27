@@ -45,7 +45,12 @@ namespace NucSnip
                 var col = C(a.Color);
                 float w = (float)(a.LineWidth * unit);
                 if (a.IsShape) Shape(g, a, col, w, unit);
-                if (a.IsLine) for (int j = 0; j < i; j++) HopsOver(g, items[j], a, unit);
+                if (a.IsLine)
+                {
+                    for (int j = 0; j < i; j++) HopsOver(g, items[j], a, unit);
+                    Dots(g, a, 0, unit);
+                    if (a.Id > 0) for (int j = 0; j < i; j++) Dots(g, items[j], a.Id, unit);
+                }
                 switch (a.Kind)
                 {
                     case AnnotationKind.Box:
@@ -145,13 +150,14 @@ namespace NucSnip
                     int n = pts.Length - 1;
                     float head = (float)(HeadLength(a) * unit);
                     PointF start = pts[0], end = pts[n];
-                    if (a.Kind != AnnotationKind.Line) end = Head(g, fill, pts[n], pts[n - 1], head);
-                    if (a.Kind == AnnotationKind.DoubleArrow) start = Head(g, fill, pts[0], pts[1], head);
+                    float dot = (float)(a.DotRadius * unit), ra = a.AtA > 0 ? dot : 0, rb = a.AtB > 0 ? dot : 0;   // grot kończy się na brzegu kropki
+                    if (a.Kind != AnnotationKind.Line) end = Head(g, fill, Beside(pts[n], pts[n - 1], rb), pts[n - 1], head);
+                    if (a.Kind == AnnotationKind.DoubleArrow) start = Head(g, fill, Beside(pts[0], pts[1], ra), pts[1], head);
                     if (a.Hops != null)
                     {
                         var path = LinePath.WithHops(a);
-                        if (a.Kind != AnnotationKind.Line) LinePath.CutEnd(path, head, new LinePath.P(end.X, end.Y));
-                        if (a.Kind == AnnotationKind.DoubleArrow) { path.Reverse(); LinePath.CutEnd(path, head, new LinePath.P(start.X, start.Y)); }
+                        if (a.Kind != AnnotationKind.Line) LinePath.CutEnd(path, head + rb, new LinePath.P(end.X, end.Y));
+                        if (a.Kind == AnnotationKind.DoubleArrow) { path.Reverse(); LinePath.CutEnd(path, head + ra, new LinePath.P(start.X, start.Y)); }
                         g.DrawLines(pen, path.ConvertAll(p => new PointF((float)p.X, (float)p.Y)).ToArray());
                         if (!string.IsNullOrWhiteSpace(a.Note)) ShapeText(g, a, col, unit);
                         return;
@@ -189,6 +195,24 @@ namespace NucSnip
             foreach (var arc in LinePath.ArcsOver(hopping, crossed))
                 using (var pen = new Pen(C(hopping.Color), (float)(hopping.LineWidth * unit)) { LineJoin = LineJoin.Round })
                     g.DrawLines(pen, arc.ConvertAll(p => new PointF((float)p.X, (float)p.Y)).ToArray());
+        }
+
+        /// <summary>Kropki połączeń łącznika; only > 0 – tylko te na łączniku o tym Id (narysowanym później).</summary>
+        static void Dots(Graphics g, Annotation a, int only, double unit)
+        {
+            if (!a.IsLine) return;
+            float r = (float)(a.DotRadius * unit);
+            using (var b = new SolidBrush(C(a.Color)))
+            {
+                if (a.AtA > 0 && (only == 0 || a.GlueA == only)) g.FillEllipse(b, a.A.X - r, a.A.Y - r, 2 * r, 2 * r);
+                if (a.AtB > 0 && (only == 0 || a.GlueB == only)) g.FillEllipse(b, a.B.X - r, a.B.Y - r, 2 * r, 2 * r);
+            }
+        }
+
+        static PointF Beside(PointF tip, PointF from, float d)
+        {
+            float len = (float)Math.Max(1, Math.Sqrt((tip.X - from.X) * (tip.X - from.X) + (tip.Y - from.Y) * (tip.Y - from.Y)));
+            return new PointF(tip.X - (tip.X - from.X) / len * d, tip.Y - (tip.Y - from.Y) / len * d);
         }
 
         static PointF[] Vertices(Annotation a)
