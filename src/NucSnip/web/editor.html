@@ -115,6 +115,15 @@ body.nolabels #rail h4 { height: 1px; margin: 7px 6px; background: rgb(var(--ink
 }
 #zoom.show { opacity: 1; }
 
+/* ---------- pasek układu: tylko gdy zaznaczono kilka rzeczy ---------- */
+#arrange {
+  grid-area: canvas; align-self: start; justify-self: center; z-index: 2; margin-top: 8px; display: none; align-items: center; gap: 2px; padding: 3px 5px;
+  background: var(--bar); color: var(--bar-text); border: 1px solid rgb(var(--ink) / .14); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.25);
+}
+#arrange.show { display: flex; }
+#arrange .rb { width: 32px; height: 28px; }
+#arrange .sep { height: 18px; }
+
 /* ---------- dolny pasek ---------- */
 #bottom { grid-area: bottom; background: var(--bar); color: var(--bar-text); display: flex; align-items: center; padding: 0 8px 0 16px; gap: 10px; min-width: 0; }
 #hint { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
@@ -256,6 +265,7 @@ body.nolabels .grid2 .btn span small { display: none; }
 <nav id="rail"></nav>
 
 <main id="stage" tabindex="0"><div class="wrap"><div id="sheet"><canvas id="cv"></canvas></div></div><div id="zoom"></div></main>
+<div id="arrange" role="toolbar" aria-label="Układ zaznaczonych"></div>
 
 <footer id="bottom">
   <div id="hint"></div>
@@ -322,6 +332,7 @@ const S = {
   width: 3, fill: 0, route: 0,                          // route: 0 prosty, 1 łamany, 2 łuk
   bw: 1, bh: 1, ext: [0, 0, 0, 0],                    // rozmiar samego zrzutu i dodane miejsce: lewo, góra, prawo, dół
   original: false,                                    // dołącz zrzut bez oznaczeń – wybór dla jednego zrzutu, nie ustawienie
+  style: null, paint: null,                           // skopiowany styl { Color, Width, Fill }; pędzel: { many } albo null
   pick: false, textOnly: false,                       // próbnik koloru; do AI idzie sam tekst (wybór dla jednego zrzutu)
   marker: "#F2B705",                                  // zakreślacz ma własny kolor, żeby nie zmieniać koloru uwag
   color: "#E5262B", undo: [], redo: [],
@@ -350,6 +361,17 @@ const ICON = {
   route2: '<circle cx="4" cy="18" r="2"/><path d="M6 18c9 0 4-11 14-11M16 3l4 4-4 4"/>',
   marker: '<path d="M15 3l6 6-9 9H7l-1-1v-4zM12 6l6 6M3 21h18"/>',
   pick: '<path d="M14 6l4 4M12 8l4 4M15 5l2-2a2.1 2.1 0 0 1 4 4l-2 2M13 9l-8 8-1 4 4-1 8-8"/>',
+  paint: '<rect x="3" y="3" width="15" height="6" rx="1.5"/><path d="M18 6h3v6h-9v3M10.5 15h3v6h-3z"/>',
+  al0: '<path d="M4 3v18"/><rect x="7" y="5" width="13" height="5"/><rect x="7" y="14" width="8" height="5"/>',
+  al1: '<path d="M12 3v2M12 10v4M12 19v2"/><rect x="5" y="5" width="14" height="5"/><rect x="8" y="14" width="8" height="5"/>',
+  al2: '<path d="M20 3v18"/><rect x="4" y="5" width="13" height="5"/><rect x="9" y="14" width="8" height="5"/>',
+  al3: '<path d="M3 4h18"/><rect x="5" y="7" width="5" height="13"/><rect x="14" y="7" width="5" height="8"/>',
+  al4: '<path d="M3 12h2M10 12h4M19 12h2"/><rect x="5" y="5" width="5" height="14"/><rect x="14" y="8" width="5" height="8"/>',
+  al5: '<path d="M3 20h18"/><rect x="5" y="4" width="5" height="13"/><rect x="14" y="9" width="5" height="8"/>',
+  sp0: '<path d="M3 4v16M21 4v16"/><rect x="9" y="7" width="6" height="10"/>',
+  sp1: '<path d="M4 3h16M4 21h16"/><rect x="7" y="9" width="10" height="6"/>',
+  group: '<rect x="3" y="3" width="18" height="18" stroke-dasharray="3 2.5"/><rect x="6.5" y="6.5" width="6" height="5"/><rect x="11.5" y="13" width="6" height="4.5"/>',
+  ungroup: '<rect x="3" y="4" width="8" height="7"/><rect x="13" y="13" width="8" height="7"/><path d="M15 9l5-5M4 20l5-5"/>',
   redact: '<rect x="2" y="13" width="20" height="8" rx="2" fill="currentColor"/><path d="M4 4h16v5M4 4v5M4 4l8 5 8-5"/>',
   magnet: '<path d="M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4"/>',
   hop: '<path d="M12 3v7M12 15v6M2 13h5a5 5 0 0 1 10 0h5"/>',
@@ -388,13 +410,14 @@ const TOOLS = [
 // boczny pasek: zaznaczanie i zwykłe kształty (bez numeru) – na górze zostają same uwagi
 const PICK_TIP = "Kliknij, żeby zaznaczyć; przeciągnij po pustym miejscu, żeby zaznaczyć kilka; Shift+klik dokłada. Przeciągnij, żeby przesunąć, z Ctrl – kopia";
 const CUT_TIP = "Zaznacz kawałek zrzutu, potem przeciągnij go w nowe miejsce; z Ctrl – kopia. Delete usuwa, Ctrl+X / C / V też działa";
+const PAINT_TIP = "Zaznacz wzór, kliknij pędzel, potem obiekt, który ma dostać ten sam kolor, grubość i wypełnienie. Dwuklik w pędzel – wiele obiektów, Esc kończy. Ctrl+Shift+V nadaje styl zaznaczonym";
 const SHAPES = [
   { k: K.Rect, icon: "rect", label: "Prostokąt" }, { k: K.RoundRect, icon: "round", label: "Zaokrąglony" },
   { k: K.Ellipse, icon: "ellipse", label: "Elipsa" }, { k: K.Diamond, icon: "diamond", label: "Romb" },
   { k: K.Triangle, icon: "triangle", label: "Trójkąt" }, { k: K.Line, icon: "line", label: "Linia" },
   { k: K.PlainArrow, icon: "plain", label: "Strzałka bez numeru" }, { k: K.DoubleArrow, icon: "double", label: "Strzałka w obie strony" },
   { k: K.Polyline, icon: "poly", label: "Polilinia" },
-].map((x, i) => ({ ...x, key: String(i + 1), tip: (x.k === K.Polyline ? "Klikaj kolejne punkty; dwuklik albo Enter kończy, klik w pierwszy punkt zamyka obszar. Backspace cofa punkt, Shift = co 45°" : isLine(x.k) ? "Przeciągnij od początku do końca. Shift = co 45°" : "Przeciągnij po skosie. Shift = równe boki") + ". Dwuklik – napis" }));
+].map((x, i) => ({ ...x, key: String(i + 1), tip: (x.k === K.Polyline ? "Klikaj kolejne punkty; dwuklik albo Enter kończy, klik w pierwszy punkt zamyka obszar. Backspace cofa punkt, Shift = co 45°" : isLine(x.k) ? "Przeciągnij od początku do końca; zacznij albo skończ na innej linii – powstanie rozgałęzienie z kropką. Shift = co 45°" : "Przeciągnij po skosie. Shift = równe boki") + ". Dwuklik – napis" }));
 const MARKER = { k: K.Highlight, label: "Zakreślacz", tip: "Przeciągnij po tekście. Shift = prosta linia. Kolor i grubość z boku" };
 const PICK_COLOR_TIP = "Kliknij miejsce – kod koloru trafi do uwag jako kolejny numer, a gdy coś jest zaznaczone, do jego opisu";
 /** Kolory z paska statusów + kilka zwykłych, do rysowania. */
@@ -408,9 +431,10 @@ function buildRail() {
     const b = document.createElement("button"); b.className = cls; b.innerHTML = html; b.title = title; b.setAttribute("aria-label", title.split(" (")[0]);
     Object.assign(b.dataset, data || {}); b.onclick = () => { fn(); stage.focus(); }; g.appendChild(b); return b;
   };
-  head("Zaznacz"); let g = grid("g2");
+  head("Zaznacz"); let g = grid("g3");
   btn(g, "rb", svg("select"), "Zaznacz i przesuń (V) – " + PICK_TIP, setMove, { rail: "select" });
   btn(g, "rb", svg("area"), "Wycinek zrzutu (W) – " + CUT_TIP, setCut, { rail: "area" });
+  btn(g, "rb", svg("paint"), "Kopiuj styl (Ctrl+Shift+C) – " + PAINT_TIP, () => S.paint ? setMove() : startPaint(false), { rail: "paint" }).ondblclick = () => { startPaint(true); stage.focus(); };
   head("Narzędzia"); g = grid("g3");
   btn(g, "rb", svg("marker"), "Zakreślacz (H) – " + MARKER.tip, () => setTool(K.Highlight), { shape: K.Highlight });
   btn(g, "rb", svg("pick"), "Próbnik koloru (K) – " + PICK_COLOR_TIP, setPick, { rail: "pick" });
@@ -419,9 +443,9 @@ function buildRail() {
   for (const x of SHAPES) btn(g, "rb", svg(x.icon), x.label + " (" + x.key + ") – " + x.tip, () => setTool(x.k), { shape: x.k });
   head("Łączniki"); g = grid("g3");
   ROUTES.forEach((r, i) => btn(g, "rb", svg("route" + i), r + " – dla następnego łącznika. Gotowy zmienisz, gdy zaznaczysz go strzałką „Zaznacz” (V)", () => setRoute(i), { route: i }));
-  btn(g, "rb", svg("magnet"), "Przyciąganie (G) – końce strzałek łapią się kształtów i idą za nimi", toggleSnap, { snap: 1 });
+  btn(g, "rb", svg("magnet"), "Przyciąganie (G) – przesuwane bloki stają równo z innymi (linie pomocnicze), a końce strzałek łapią się kształtów i innych łączników (kropka = połączenie) i idą za nimi", toggleSnap, { snap: 1 });
   btn(g, "rb", svg("reverse"), "Odwróć strzałkę (O) – zamienia początek z grotem", reverse, { op: "reverse" });
-  btn(g, "rb", svg("hop"), "Mostki – gdy łączniki się krzyżują, jeden omija drugi półokręgiem", toggleHops, { hops: 1 });
+  btn(g, "rb", svg("hop"), "Mostki – gdy łączniki się krzyżują, jeden omija drugi półokręgiem (mostek = brak połączenia, kropka = połączenie)", toggleHops, { hops: 1 });
   head("Kolor"); g = grid("g4");
   for (const [hex, name] of S.palette.map(p => [p.hex, p.name]).concat(MORE_COLORS)) btn(g, "rc", "", name, () => recolor(hex), { hex }).style.background = hex;
   head("Grubość"); g = grid("widths");
@@ -437,12 +461,26 @@ function buildRail() {
   btn(g, "rb", svg("extend"), "Większe tło – białe miejsce dookoła zrzutu, bez skalowania. Jedna strona: „+” na krawędzi obrazu", () => extend([1, 1, 1, 1]));
   refreshRail();
 }
+const ARRANGE = [["al0", "Wyrównaj do lewej"], ["al1", "Wyrównaj środki w pionie, jeden pod drugim"], ["al2", "Wyrównaj do prawej"], ["al3", "Wyrównaj do góry"], ["al4", "Wyrównaj środki w poziomie, jeden obok drugiego"], ["al5", "Wyrównaj do dołu"],
+  ["sp0", "Równe odstępy w poziomie (od 3 bloków)"], ["sp1", "Równe odstępy w pionie (od 3 bloków)"], ["group", "Grupuj (Ctrl+G) – klik zaznacza całą grupę, drugi klik jeden element"], ["ungroup", "Rozgrupuj (Ctrl+Shift+G)"]];
+ARRANGE.forEach(([icon, title], i) => {
+  const b = document.createElement("button"); b.className = "rb"; b.dataset.arr = icon; b.innerHTML = svg(icon); b.title = title; b.setAttribute("aria-label", title.split(" (")[0]);
+  b.onclick = () => { if (i < 6) alignSel(i); else if (i < 8) spaceSel(i - 6); else if (icon === "group") groupSel(); else ungroupSel(); stage.focus(); };
+  if (i === 3 || i === 6 || i === 8) $("arrange").insertAdjacentHTML("beforeend", '<div class="sep"></div>');
+  $("arrange").appendChild(b);
+});
+function refreshArrange() {
+  const list = selected().map(i => S.items[i]).filter(Boolean), show = list.length > 1 && !S.paint; $("arrange").classList.toggle("show", show); if (!show) return;
+  const n = units(list).length, off = { sp0: n < 3, sp1: n < 3, group: oneCluster(list), ungroup: !list.some(a => a.Cluster) };
+  for (const b of $("arrange").querySelectorAll("[data-arr]")) { const k = b.dataset.arr; b.disabled = k in off ? off[k] : n < 2; }
+}
 /** Pasek pokazuje ustawienia zaznaczonego kształtu, a bez zaznaczenia – tego, co zaraz narysujesz. */
 function refreshRail() {
+  refreshArrange();
   const a = S.items[S.sel], any = !!S.area || selected().length > 0;
   const w = a && hasWidth(a.Kind) ? lw(a) : S.width, f = a && isShape(a.Kind) && !isLine(a.Kind) ? a.Fill || 0 : S.fill;
   const on = (q, t) => document.querySelectorAll("#rail " + q).forEach(b => b.classList.toggle("on", t(b)));
-  on("[data-rail]", b => b.dataset.rail === "area" ? S.cut : b.dataset.rail === "pick" ? S.pick : S.move);
+  on("[data-rail]", b => b.dataset.rail === "area" ? S.cut : b.dataset.rail === "pick" ? S.pick : b.dataset.rail === "paint" ? !!S.paint : S.move && !S.paint);
   on("[data-shape]", b => !S.move && !S.cut && !S.pick && +b.dataset.shape === S.tool);
   on("[data-hex]", b => b.dataset.hex.toUpperCase() === (a && !isLayer(a.Kind) ? a.Color : drawColor()).toUpperCase());
   on("[data-w]", b => +b.dataset.w === w);
@@ -489,10 +527,10 @@ function refreshToolbar() {
     b.classList.toggle("on", !S.move && !S.cut && !S.pick && x.k === S.tool);
   });
   document.querySelectorAll(".swatch").forEach(b => b.classList.toggle("on", b.dataset.hex.toUpperCase() === drawColor().toUpperCase()));
-  cv.style.cursor = S.move ? "default" : "crosshair";
+  cv.style.cursor = S.paint ? BRUSH : S.move ? "default" : "crosshair";
   hint();
 }
-function setMode(move, cut, pick) { endPoly(); S.move = move; S.cut = cut; S.pick = !!pick; if (!pick) hideLoupe(); if (S.area) { S.area = null; render(); } refreshToolbar(); }
+function setMode(move, cut, pick) { endPoly(); S.move = move; S.cut = cut; S.pick = !!pick; S.paint = null; if (!pick) hideLoupe(); if (S.area) { S.area = null; render(); } refreshToolbar(); }
 function setTool(k) { S.tool = k; setMode(false, false); }
 function setMove() { setMode(true, false); }
 function setCut() { select(-1); setMode(false, true); render(); }
@@ -507,10 +545,11 @@ function hint() {
   refreshRail();
   if (poly()) t = "<b>Polilinia:</b> klikaj kolejne punkty · dwuklik albo <kbd>Enter</kbd> kończy · klik w pierwszy punkt zamyka obszar · <kbd>Backspace</kbd> cofa punkt · <kbd>Esc</kbd> rezygnuj";
   else if (S.pick) { const i = pickTarget(); t = "<b>Próbnik koloru:</b> " + (i >= 0 ? "klik dopisze kod koloru do " + (S.items[i].Number ? "uwagi " + S.items[i].Number : "zaznaczonego napisu") + " · <kbd>Shift</kbd> + klik – osobny numer" : "klik stawia kolejny numer z kodem koloru") + " · <kbd>Esc</kbd> koniec"; }
+  else if (S.paint) t = "<b>Kopiuj styl:</b> " + (S.style ? "kliknij obiekt, który ma dostać ten kolor, grubość i wypełnienie" : "kliknij obiekt, z którego wziąć styl") + (S.paint.many ? " · kolejne też" : "") + " · <kbd>Esc</kbd> koniec";
   else if (S.area) t = "<b>Zaznaczony kawałek zrzutu:</b> przeciągnij – przenieś · <kbd>Ctrl</kbd> + przeciągnij – kopia · <kbd>Delete</kbd> usuń · <kbd>Esc</kbd> odznacz";
   else if (S.cut) t = "<b>Wycinek:</b> " + CUT_TIP;
-  else if (many > 1) t = "<b>Zaznaczone: " + many + "</b> · przeciągnij – przesuń · <kbd>Ctrl</kbd> + przeciągnij – kopia · <kbd>Delete</kbd> usuń";
-  else if (a && canReverse(a) && isLine(a.Kind)) t = "<b>Zaznaczone: " + KIND_LABEL[a.Kind] + "</b> · <kbd>O</kbd> odwróć · przeciągnij koniec na kształt – przyczepi się · dwuklik – napis · <kbd>Delete</kbd> usuń";
+  else if (many > 1) t = "<b>Zaznaczone: " + many + "</b> · przeciągnij – przesuń · <kbd>Ctrl</kbd> + przeciągnij – kopia · " + (oneCluster(selected().map(i => S.items[i])) ? "drugi klik – jeden element · <kbd>Ctrl+Shift+G</kbd> rozgrupuj" : "<kbd>Ctrl+G</kbd> grupuj") + " · <kbd>Delete</kbd> usuń";
+  else if (a && canReverse(a) && isLine(a.Kind)) t = "<b>Zaznaczone: " + KIND_LABEL[a.Kind] + "</b> · <kbd>O</kbd> odwróć · przeciągnij koniec na kształt albo inny łącznik – przyczepi się · dwuklik – opis, np. nazwa sygnału · <kbd>Delete</kbd> usuń";
   else if (a && a.Kind === K.Highlight) t = "<b>Zaznaczone: zakreślenie</b> · kolor i grubość z boku · dwuklik albo <kbd>F2</kbd> – uwaga dla AI · <kbd>Delete</kbd> usuń";
   else if (a && isShape(a.Kind)) t = "<b>Zaznaczone: " + KIND_LABEL[a.Kind] + "</b> · kolor, grubość i wypełnienie z boku · dwuklik albo <kbd>F2</kbd> – napis · <kbd>Delete</kbd> usuń";
   else if (a && isLayer(a.Kind)) t = "<b>Zaznaczone: " + KIND_LABEL[a.Kind] + "</b> · <kbd>V</kbd> i przeciągnij – przesuń · <kbd>Delete</kbd> usuń";
@@ -658,14 +697,61 @@ function snapAt(p, self) {
   if (S.settings.snap) for (const a of S.items) if (a !== self) portsOf(a).forEach((q, port) => { const e = Math.hypot(q.X - p.X, q.Y - p.Y); if (e < d) { d = e; best = { item: a, port, p: q }; } });
   return best;
 }
-/** Stawia koniec g („A” albo „B”) w punkcie p albo przyczepia go do kształtu obok. */
+// Rozgałęzienie: koniec łącznika stoi na innym łączniku. At = miejsce na jego trasie w milionowych długości (nigdy 0), Glue = jego Id.
+// Jak na schematach: kropka = połączenie, mostek = linie tylko się mijają.
+const WAY = 1e6;
+const joined = (a, g) => isLine(a.Kind) && a["At" + g] > 0;
+const dotR = a => (2.5 + 1.25 * lw(a)) * S.unit;
+const lengths = p => { const at = [0]; for (let i = 1; i < p.length; i++) at.push(at[i - 1] + Math.hypot(p[i].X - p[i - 1].X, p[i].Y - p[i - 1].Y)); return at; };
+/** Odcinek trasy, na którym leży miejsce s. */
+const segAt = (at, s) => { let i = 1; while (i < at.length - 1 && at[i] < s) i++; return i; };
+/** Czy łącznik t trzyma się (także przez inne) łącznika a – wtedy a nie może stanąć na t. */
+function leansOn(t, a, seen = new Set()) {
+  if (t === a) return true; if (!a || seen.has(t)) return false; seen.add(t);
+  return ["A", "B"].some(g => { const n = joined(t, g) && S.items.find(x => x.Id === t["Glue" + g]); return !!n && leansOn(n, a, seen); });
+}
+/** Miejsce na łączniku pod kursorem; przy samych jego końcach nie łapie. */
+function joinAt(p, self, g) {
+  let best = null, d = 10 * S.unit; const o = g === "A" ? "B" : "A", gap = 12 * S.unit;
+  if (S.settings.snap) for (const t of S.items) if (isLine(t.Kind) && !leansOn(t, self)) {
+    const w = pathOf(t), at = lengths(w), len = at[at.length - 1];
+    for (let i = 1; i < w.length; i++) {
+      const dx = w[i].X - w[i - 1].X, dy = w[i].Y - w[i - 1].Y, l2 = dx * dx + dy * dy; if (!l2) continue;
+      const k = Math.max(0, Math.min(1, ((p.X - w[i - 1].X) * dx + (p.Y - w[i - 1].Y) * dy) / l2)), s = at[i - 1] + k * Math.sqrt(l2);
+      const q = { X: Math.round(w[i - 1].X + k * dx), Y: Math.round(w[i - 1].Y + k * dy) }, e = Math.hypot(q.X - p.X, q.Y - p.Y);
+      if (e >= d || s < gap || len - s < gap) continue;
+      if (self && joined(self, o) && self["Glue" + o] === t.Id && Math.abs(self["At" + o] / WAY * len - s) < 2 * gap) continue;   // obejście: dwa różne miejsca
+      d = e; best = { item: t, at: Math.max(1, Math.round(s / len * WAY)), p: q };
+    }
+  }
+  return best;
+}
+/** Stawia koniec g („A” albo „B”) w punkcie p albo przyczepia go do kształtu lub łącznika obok. */
 function putEnd(a, g, p) {
-  const s = snapAt(p, a);
-  if (s) { if (!s.item.Id) s.item.Id = Math.max(0, ...S.items.map(x => x.Id || 0)) + 1; a["Glue" + g] = s.item.Id; a["Port" + g] = s.port; }
-  else unglue(a, g);
+  const s = snapAt(p, a) || (isLine(a.Kind) ? joinAt(p, a, g) : null);
+  unglue(a, g);
+  if (s) { if (!s.item.Id) s.item.Id = Math.max(0, ...S.items.map(x => x.Id || 0)) + 1; a["Glue" + g] = s.item.Id; if (s.at) a["At" + g] = s.at; else a["Port" + g] = s.port; }
   a[g] = s ? { ...s.p } : p;
 }
-function unglue(a, g) { delete a["Glue" + g]; delete a["Port" + g]; }
+function unglue(a, g) { delete a["Glue" + g]; delete a["Port" + g]; delete a["At" + g]; }
+/** Kierunek wyjścia z przyczepionego końca: od kształtu na zewnątrz, od łącznika w bok, w stronę drugiego końca. */
+function endDir(a, g, byId) {
+  if (!a["Glue" + g]) return null;
+  if (!joined(a, g)) return DIR[a["Port" + g] || 0];
+  const w = pathOf(byId.get(a["Glue" + g])), at = lengths(w), i = segAt(at, a["At" + g] / WAY * at[at.length - 1]), o = a[g === "A" ? "B" : "A"];
+  return Math.abs(w[i].X - w[i - 1].X) >= Math.abs(w[i].Y - w[i - 1].Y) ? [0, Math.sign(o.Y - a[g].Y) || 1] : [Math.sign(o.X - a[g].X) || 1, 0];
+}
+/** Po puszczeniu myszy: kropka przesuwa się o parę pikseli, żeby odgałęzienie było proste, bez małego uskoku. */
+function alignJoint(a) {
+  const byId = new Map(S.items.filter(x => x.Id).map(x => [x.Id, x]));
+  for (const g of ["A", "B"]) {
+    const h = g === "A" ? "B" : "A", t = joined(a, g) && byId.get(a["Glue" + g]); if (!t) continue;
+    const w = pathOf(t), at = lengths(w), len = at[at.length - 1], i = segAt(at, a["At" + g] / WAY * len), f = w[i - 1], e = w[i];
+    const v = Math.abs(e.X - f.X) >= Math.abs(e.Y - f.Y) ? "X" : "Y", out = endDir(a, h, byId); if (out && out[v === "X" ? 1 : 0] === 0) continue;
+    const k = (a[h][v] - f[v]) / (e[v] - f[v]), q = { X: f.X + (e.X - f.X) * k, Y: f.Y + (e.Y - f.Y) * k }, s = at[i - 1] + (at[i] - at[i - 1]) * k;
+    if (k > 0 && k < 1 && s >= 12 * S.unit && len - s >= 12 * S.unit && Math.hypot(q.X - a[g].X, q.Y - a[g].Y) <= 10 * S.unit) { a["At" + g] = Math.round(s / len * WAY); return; }
+  }
+}
 /** Wierzchołek polilinii: przyciąga się też do wierzchołków innych polilinii, żeby wygrodzenia się stykały. */
 function snapVertex(p, self) {
   const s = snapAt(p, self); if (s) return { ...s.p };
@@ -674,18 +760,30 @@ function snapVertex(p, self) {
 }
 /** Końce idą za kształtami, trasy liczą się od nowa. Usunięty kształt puszcza strzałkę tam, gdzie stała. */
 function layout(items) {
-  const byId = new Map(items.filter(a => a.Id).map(a => [a.Id, a]));
-  for (const a of items) {
+  const byId = new Map(items.filter(a => a.Id).map(a => [a.Id, a])), done = new Set();
+  const place = a => {                                             // najpierw łącznik, od którego ten się odgałęzia
+    if (done.has(a)) return; done.add(a);
     if (a.Kind === K.Polyline || a.Kind === K.Highlight) {
       const x = a.Points.map(p => p.X), y = a.Points.map(p => p.Y);
-      a.A = { X: Math.min(...x), Y: Math.min(...y) }; a.B = { X: Math.max(...x), Y: Math.max(...y) }; continue;
+      a.A = { X: Math.min(...x), Y: Math.min(...y) }; a.B = { X: Math.max(...x), Y: Math.max(...y) }; return;
     }
-    if (!connects(a)) continue;
+    if (!connects(a)) return;
     for (const g of ["A", "B"]) if (a["Glue" + g]) {
-      const t = byId.get(a["Glue" + g]), q = t && portsOf(t)[a["Port" + g] || 0];
+      const t = byId.get(a["Glue" + g]); let q = null;
+      if (joined(a, g)) {
+        if (t && isLine(t.Kind)) { place(t); const w = pathOf(t), at = lengths(w); q = pointAt(w, a["At" + g] / WAY * at[at.length - 1]); q = { X: Math.round(q.X), Y: Math.round(q.Y) }; }
+      } else q = t && portsOf(t)[a["Port" + g] || 0];
       if (q) a[g] = q; else unglue(a, g);
     }
-    if (isLine(a.Kind) && a.Route) a.Points = a.Route === 2 ? curve(a) : elbow(a, byId); else delete a.Points;
+    if (isLine(a.Kind) && a.Route) a.Points = a.Route === 2 ? curve(a, byId) : elbow(a, byId); else delete a.Points;
+  };
+  items.forEach(place);
+  // napis łącznika z odgałęzieniami: w środku najdłuższego kawałka bez kropki, żeby jej nie zasłaniał (C#: LinePath.Middle)
+  for (const a of items) {
+    delete a.LabelAt; if (!isLine(a.Kind) || !a.Id || !(a.Note && a.Note.trim() || a === S.edit)) continue;
+    const at = items.flatMap(o => ["A", "B"].filter(g => joined(o, g) && o["Glue" + g] === a.Id).map(g => o["At" + g])).sort((x, y) => x - y); if (!at.length) continue;
+    let lo = 0, size = 0; [0, ...at].forEach((v, i) => { const n = (i < at.length ? at[i] : WAY) - v; if (n > size) { size = n; lo = v; } });
+    a.LabelAt = Math.round(lo + size / 2);
   }
   bridges(items);
 }
@@ -696,14 +794,15 @@ const isWire = a => isLine(a.Kind) && !!(a.GlueA || a.GlueB || a.Route);
 function bridges(items) {
   for (const a of items) delete a.Hops;
   if (!S.settings.hops) return;
-  const u = S.unit, wires = items.filter(isWire).map(a => {
-    const p = pathOf(a), at = [0]; for (let i = 1; i < p.length; i++) at.push(at[i - 1] + Math.hypot(p[i].X - p[i - 1].X, p[i].Y - p[i - 1].Y));
-    return { a, p, at, len: at[at.length - 1], hops: [] };
+  const joints = items.flatMap(a => ["A", "B"].filter(g => joined(a, g)).map(g => ({ id: a["Glue" + g], at: a["At" + g] / WAY, r: dotR(a) })));
+  const u = S.unit, wires = items.filter(a => isWire(a) || (isLine(a.Kind) && a.Id && joints.some(j => j.id === a.Id))).map(a => {
+    const p = pathOf(a), at = lengths(p), len = at[at.length - 1];
+    return { a, p, at, len, hops: [], dots: joints.filter(j => j.id === a.Id).map(j => ({ s: j.at * len, r: j.r })) };
   });
   // promień z zapasem na grubość omijanej linii; s – miejsce na trasie; łamana nie robi mostka na samym rogu
   const radius = (w, o) => Math.round(5 * u + (lw(w.a) + lw(o.a)) * u / 2);
   const fits = (w, s, r) => s - r > (w.a.Kind === K.DoubleArrow ? headLen(w.a) : 0) + 2 * u && w.len - s - r > (w.a.Kind === K.Line ? 0 : headLen(w.a)) + 2 * u
-    && (isCurve(w.a) || w.at.every(v => Math.abs(v - s) >= r));
+    && (isCurve(w.a) || w.at.every(v => Math.abs(v - s) >= r)) && w.dots.every(j => Math.abs(j.s - s) >= r + j.r);   // mostek nie zasłania kropki
   for (let j = 1; j < wires.length; j++) for (let i = 0; i < j; i++) {
     const v = wires[i], w = wires[j];
     for (let m = 1; m < v.p.length; m++) for (let n = 1; n < w.p.length; n++) {
@@ -760,16 +859,17 @@ function cutEnd(path, head, base) {
 }
 const toward = (a, b) => Math.abs(b.X - a.X) >= Math.abs(b.Y - a.Y) ? [Math.sign(b.X - a.X), 0] : [0, Math.sign(b.Y - a.Y)];
 const ahead = (p, d, n) => ({ X: Math.round(p.X + d[0] * n), Y: Math.round(p.Y + d[1] * n) });
-function curve(a) {
+function curve(a, byId) {
   const k = Math.max(30 * S.unit, 0.45 * Math.hypot(a.B.X - a.A.X, a.B.Y - a.A.Y));
-  return [{ ...a.A }, ahead(a.A, a.GlueA ? DIR[a.PortA || 0] : toward(a.A, a.B), k), ahead(a.B, a.GlueB ? DIR[a.PortB || 0] : toward(a.B, a.A), k), { ...a.B }];
+  return [{ ...a.A }, ahead(a.A, endDir(a, "A", byId) || toward(a.A, a.B), k), ahead(a.B, endDir(a, "B", byId) || toward(a.B, a.A), k), { ...a.B }];
 }
 /** Trasa pod kątem prostym: z kilku możliwych najkrótsza, z małą liczbą załamań, omijająca oba połączone kształty. */
 function elbow(a, byId) {
   const u = S.unit, stub = Math.max(18 * u, headLen(a) + 6 * u);
-  const da = a.GlueA ? DIR[a.PortA || 0] : null, db = a.GlueB ? DIR[a.PortB || 0] : null;
-  const p = da ? ahead(a.A, da, stub) : a.A, q = db ? ahead(a.B, db, stub) : a.B;
-  const rects = [a.GlueA, a.GlueB].filter(Boolean).map(id => gluedRect(byId.get(id)));
+  const da = endDir(a, "A", byId), db = endDir(a, "B", byId), ja = joined(a, "A"), jb = joined(a, "B");
+  const p = da && !ja ? ahead(a.A, da, stub) : a.A, q = db && !jb ? ahead(a.B, db, stub) : a.B;
+  const rects = [a.GlueA, a.GlueB].filter(Boolean).map(id => gluedRect(byId.get(id))).filter(Boolean);
+  const along = (s, e, d) => d[0] ? s.X === e.X : s.Y === e.Y;      // odgałęzienie musi wyjść w bok, nie po łączniku
   const span = (lo, v, w) => [Math.round((p[v] + q[v]) / 2), Math.round(Math.min(p[v], q[v], ...rects.map(r => r[lo])) - stub), Math.round(Math.max(p[v], q[v], ...rects.map(r => r[lo] + r[w])) + stub)];
   const mids = [[{ X: q.X, Y: p.Y }], [{ X: p.X, Y: q.Y }]];
   for (const x of span("x", "X", "w")) mids.push([{ X: x, Y: p.Y }, { X: x, Y: q.Y }]);
@@ -778,6 +878,8 @@ function elbow(a, byId) {
   for (const m of mids) {
     const way = straighten([a.A, p, ...m, q, a.B]);
     let cost = way.length * 30 * u;
+    if (ja && along(way[0], way[1], da)) cost += 1e5;
+    if (jb && along(way[way.length - 2], way[way.length - 1], db)) cost += 1e5;
     for (let i = 1; i < way.length; i++) {
       const s = way[i - 1], e = way[i]; cost += Math.abs(e.X - s.X) + Math.abs(e.Y - s.Y);
       if (i > 1) { const o = way[i - 2]; if ((s.X - o.X) * (e.X - s.X) + (s.Y - o.Y) * (e.Y - s.Y) < 0) cost += 1e5; }   // zawracanie po własnym śladzie
@@ -811,13 +913,15 @@ function pathOf(a) {
 }
 function middleOf(a) {
   const p = pathOf(a), d = p.slice(1).map((q, i) => Math.hypot(q.X - p[i].X, q.Y - p[i].Y));
-  let left = d.reduce((s, v) => s + v, 0) / 2;
+  let left = d.reduce((s, v) => s + v, 0) * (a.LabelAt > 0 ? a.LabelAt / WAY : 0.5);
   for (let i = 0; i < d.length; i++) { if (d[i] > 0 && left <= d[i]) { const t = left / d[i]; return { X: p[i].X + (p[i + 1].X - p[i].X) * t, Y: p[i].Y + (p[i + 1].Y - p[i].Y) * t }; } left -= d[i]; }
   return p[p.length - 1];
 }
 /** Punkty przyczepienia widoczne przy kształcie, do którego zbliża się strzałka. */
 function drawPorts(p) {
-  const u = S.unit, on = snapAt(p, draft || (drag && S.items[drag.i]));
+  const u = S.unit, self = draft || (drag && S.items[drag.i]) || undefined, on = snapAt(p, self);
+  const j = !on && isLine(self ? self.Kind : S.tool) && joinAt(p, self, drag && drag.grip === "A" ? "A" : "B");
+  if (j) { ctx.beginPath(); ctx.arc(j.p.X, j.p.Y, 7 * u, 0, 7); ctx.fillStyle = "rgba(26,158,75,.9)"; ctx.fill(); ctx.lineWidth = 1.5 * u; ctx.strokeStyle = "#fff"; ctx.stroke(); }
   for (const a of S.items) {
     const r = gluedRect(a); if (!r || !inRect(p, r, 36 * u)) continue;
     portsOf(a).forEach((q, i) => {
@@ -836,6 +940,12 @@ function arrowHead(tip, from, h) {
   ctx.beginPath(); ctx.moveTo(tip.X, tip.Y); ctx.lineTo(x - uy * q, y + ux * q); ctx.lineTo(x + uy * q, y - ux * q); ctx.closePath(); ctx.fill();
   return { X: x, Y: y };
 }
+/** Kropki połączeń łącznika a; only – tylko te na łączniku o tym Id (to samo rysuje Renderer.Dots w C#). */
+function drawDots(a, only) {
+  for (const g of ["A", "B"]) if (joined(a, g) && (!only || a["Glue" + g] === only)) { ctx.beginPath(); ctx.arc(a[g].X, a[g].Y, dotR(a), 0, 7); ctx.fillStyle = a.Color; ctx.fill(); }
+}
+/** Grot przy kropce kończy się na jej brzegu. */
+const beside = (tip, from, d) => { const l = Math.hypot(tip.X - from.X, tip.Y - from.Y) || 1; return { X: tip.X - (tip.X - from.X) / l * d, Y: tip.Y - (tip.Y - from.Y) / l * d }; };
 function drawShape(a) {
   if (a.Kind === K.Highlight) {                                    // uwaga tylko w tekście dla AI – na obrazie zasłoniłaby słowa
     ctx.globalAlpha = HL_ALPHA; ctx.lineWidth = hw(a); ctx.beginPath();
@@ -845,9 +955,10 @@ function drawShape(a) {
   ctx.fillStyle = a.Color;
   if (isLine(a.Kind)) {
     const p = (a.Points && a.Points.length > 1 ? a.Points : [a.A, a.B]).slice(), n = p.length - 1, h = headLen(a);
-    const e = a.Kind === K.Line ? p[n] : arrowHead(p[n], p[n - 1], h), s = a.Kind === K.DoubleArrow ? arrowHead(p[0], p[1], h) : p[0];
+    const ra = joined(a, "A") ? dotR(a) : 0, rb = joined(a, "B") ? dotR(a) : 0;
+    const e = a.Kind === K.Line ? p[n] : arrowHead(beside(p[n], p[n - 1], rb), p[n - 1], h), s = a.Kind === K.DoubleArrow ? arrowHead(beside(p[0], p[1], ra), p[1], h) : p[0];
     if (a.Hops) {
-      const w = withHops(a); if (a.Kind !== K.Line) cutEnd(w, h, e); if (a.Kind === K.DoubleArrow) { w.reverse(); cutEnd(w, h, s); }
+      const w = withHops(a); if (a.Kind !== K.Line) cutEnd(w, h + rb, e); if (a.Kind === K.DoubleArrow) { w.reverse(); cutEnd(w, h + ra, s); }
       ctx.beginPath(); w.forEach((q, i) => i ? ctx.lineTo(q.X, q.Y) : ctx.moveTo(q.X, q.Y)); ctx.stroke();
       if (a.Note && a.Note.trim() || a === S.edit) shapeText(a, r, cx, cy);
       return;
@@ -947,7 +1058,7 @@ function render() {
   const all = draft ? S.items.concat([draft]) : S.items;
   layout(all); drawLayers(ctx, all);
   for (const a of all) if (a.Kind === K.Blur && a === draft) { const r = R(a); ctx.setLineDash([6 * S.unit, 4 * S.unit]); ctx.lineWidth = 1.5 * S.unit; ctx.strokeStyle = "#fff"; ctx.strokeRect(r.x, r.y, r.w, r.h); ctx.setLineDash([]); }
-  all.forEach((a, i) => { drawItem(a); if (isLine(a.Kind)) for (const o of all.slice(0, i)) if (o.Hops) hopsOver(o, a); });
+  all.forEach((a, i) => { drawItem(a); if (isLine(a.Kind)) { const under = all.slice(0, i); for (const o of under) if (o.Hops) hopsOver(o, a); drawDots(a); if (a.Id) for (const o of under) drawDots(o, a.Id); } });
   for (const a of all) if (a.Group > 0 || a.link >= 0) if (a.Kind === K.Arrow || a.Kind === K.Step) badge(a.Number, a.A.X, a.A.Y, a.Color);   // wspólny numer na wierzchu
   if (draft && draft.link >= 0) { const u = S.unit; ctx.beginPath(); ctx.arc(draft.A.X, draft.A.Y, 15 * u, 0, 7); ctx.lineWidth = 2 * u; ctx.strokeStyle = "rgba(0,120,255,.9)"; ctx.stroke(); }
   if (S.area || band) {
@@ -957,6 +1068,7 @@ function render() {
     if (band && S.move) { ctx.fillStyle = "rgba(0,120,255,.1)"; ctx.fillRect(r.x, r.y, r.w, r.h); }
   }
   if (snapHint) drawPorts(snapHint);
+  if (guides) drawGuides();
   const sel = selected();
   for (const i of sel) {
     const s = S.items[i]; if (!s) continue;
@@ -1029,6 +1141,7 @@ function hitTest(p) { return shapeFirst(topHit(p), p); }
 function shapeFirst(i, p) {
   const a = S.items[i]; if (!a || !connects(a)) return i;
   for (const g of ["A", "B"]) {
+    if (joined(a, g)) continue;                                    // kropkę na łączniku wolno od razu przesuwać
     const t = a["Glue" + g] ? S.items.findIndex(x => x.Id === a["Glue" + g]) : -1;
     if (t < 0 || !hitLevel(S.items[t], p)) continue;
     const d = DIR[a["Port" + g] || 0], out = (p.X - a[g].X) * d[0] + (p.Y - a[g].Y) * d[1] > 0;
@@ -1105,6 +1218,7 @@ cv.addEventListener("pointerdown", e => {
     v[v.length - 1] = n.q; if (n.close) endPoly(true); else { v.push({ ...n.q }); render(); }
     return;
   }
+  if (S.paint && e.button === 0) { paintAt(p); return; }
   if (S.pick && e.button === 0) { takeColor(p, e.shiftKey); return; }
   if (S.cut && e.button === 0) {
     if (S.area && inRect(p, S.area, 0)) drag = { lift: true, copy: e.ctrlKey, last: p };
@@ -1117,12 +1231,14 @@ cv.addEventListener("pointerdown", e => {
       if (!e.shiftKey) select(-1);
       if (S.move && e.button === 0) drag = { band: p, keep: e.shiftKey ? was : [] };
     } else if (e.shiftKey && S.move) {                             // Shift+klik: dołóż albo odejmij
-      const list = was.includes(i) ? was.filter(x => x !== i) : was.concat(i);
+      const all = clusterOf(i), list = was.includes(i) ? was.filter(x => !all.includes(x)) : was.filter(x => !all.includes(x)).concat(all);
       select(list.length ? list[list.length - 1] : -1, list);
     } else {
-      const many = was.length > 1 && was.includes(i);
-      select(i, many ? was : null);
-      drag = { i, grip: many || e.ctrlKey ? "W" : pickGrip(S.items[i], p), last: p, moved: false, many, copy: e.ctrlKey };
+      const a = S.items[i], all = clusterOf(i), alone = inner === a && was.length === 1 && was[0] === i;   // drugi klik wybrał go z grupy
+      const list = was.length > 1 && was.includes(i) ? was : alone ? [i] : all, many = list.length > 1;
+      if (!alone) inner = null;
+      select(i, many ? list : null);
+      drag = { i, grip: many || e.ctrlKey ? "W" : pickGrip(a, p), last: p, moved: false, many, copy: e.ctrlKey, enter: all.length > 1 && many && sameSet(was, all) };
     }
     render(); hint(); syncNoteSel(); return;
   }
@@ -1159,7 +1275,8 @@ cv.addEventListener("pointermove", e => {
     }
     if (drag.many) {
       const all = new Set(selected().flatMap(i => groupOf(S.items[i])));
-      for (const m of all) applyGrip(m, "W", p.X - drag.last.X, p.Y - drag.last.Y);
+      const [mx, my] = guidedMove(all, p.X - drag.last.X, p.Y - drag.last.Y);
+      for (const m of all) applyGrip(m, "W", mx, my);
       drag.last = p; render(); return;
     }
     const a = S.items[drag.i], dx = p.X - drag.last.X, dy = p.Y - drag.last.Y;
@@ -1169,12 +1286,13 @@ cv.addEventListener("pointermove", e => {
       for (const m of groupOf(a)) applyGrip(m, m.Kind === K.Step ? "W" : onlyNumber ? "A" : "W", dx, dy);
     } else if (end && a.Kind === K.Polyline) { a.Points[+drag.grip.slice(1)] = snapVertex(p, a); }
     else if (end) putEnd(a, drag.grip, p);
+    else if (drag.grip === "W" && blockRect(a)) applyGrip(a, "W", ...guidedMove(new Set([a]), dx, dy));
     else { if (connects(a) && drag.grip !== "W") unglue(a, drag.grip); applyGrip(a, drag.grip, dx, dy); }
     drag.last = p; render(); return;
   }
   if (!drag && (S.move || e.buttons === 0)) {
     if (S.cut) cv.style.cursor = S.area && inRect(p, S.area, 0) ? (e.ctrlKey ? "copy" : "move") : "crosshair";
-    if (S.move) { const i = hitTest(p); cv.style.cursor = i >= 0 ? CURSOR[pickGrip(S.items[i], p)] || "crosshair" : "default"; }
+    if (S.move && !S.paint) { const i = hitTest(p); cv.style.cursor = i >= 0 ? CURSOR[pickGrip(S.items[i], p)] || "crosshair" : "default"; }
     return;
   }
   if (!draft) return;
@@ -1196,12 +1314,12 @@ cv.addEventListener("pointermove", e => {
 });
 cv.addEventListener("pointerup", e => {
   if (poly()) return;
-  snapHint = null;
+  snapHint = null; guides = null;
   if (drag && drag.band) {
     const r = band, d = drag; band = null; drag = null;
     if (r && S.cut) S.area = r.w >= 4 && r.h >= 4 ? r : null;
     else if (r) {
-      const list = d.keep.concat(S.items.map((a, i) => i).filter(i => !d.keep.includes(i) && inside(bounds(S.items[i]), r)));
+      const list = [...new Set(d.keep.concat(S.items.map((a, i) => i).filter(i => inside(bounds(S.items[i]), r)).flatMap(clusterOf)))];
       select(list.length ? list[list.length - 1] : -1, list);
     }
     render(); hint(); syncNoteSel(); return;
@@ -1210,6 +1328,8 @@ cv.addEventListener("pointerup", e => {
   if (drag && drag.i !== undefined) {
     const d = drag; drag = null; normalize(S.items[d.i]);
     const line = S.items[d.i];
+    if (!d.moved && d.enter && e.button === 0) { inner = line; select(d.i); render(); hint(); syncNoteSel(); return; }
+    if (d.moved && !d.many && isLine(line.Kind) && d.grip !== "W") alignJoint(line);
     if (d.moved && !d.many && d.grip === "W" && line.GlueA && line.GlueB) toast("Łącznik trzyma się kształtów · odepniesz go, przeciągając koniec");
     if (d.lifted) setMove();                                       // dalej można go od razu poprawić
     const keep = S.multi; render(); if (d.moved) changed(false);
@@ -1220,7 +1340,7 @@ cv.addEventListener("pointerup", e => {
   const r = R(d);
   const point = d.Kind === K.Step || d.Kind === K.Text || d.Kind === K.Bubble;
   if (!point && r.w < 4 && r.h < 4) { render(); return; }
-  snapshot(); normalize(d);
+  snapshot(); normalize(d); if (isLine(d.Kind)) alignJoint(d);
   const link = d.link; delete d.link;
   if (link >= 0 && S.items[link]) {
     const t = S.items[link];
@@ -1230,11 +1350,11 @@ cv.addEventListener("pointerup", e => {
   S.items.push(d); select(S.items.length - 1);
   render(); changed(true); if (NUMBERED.includes(d.Kind) || d.Kind === K.Text) focusNote(headOf(S.sel)); else stage.focus();
 });
-cv.addEventListener("dblclick", e => { if (S.tool === K.Polyline && !S.move && !S.cut) { endPoly(); return; } const i = hitTest(toImg(e)); if (i >= 0) editText(i); });
+cv.addEventListener("dblclick", e => { if (S.paint) return; if (S.tool === K.Polyline && !S.move && !S.cut) { endPoly(); return; } const i = hitTest(toImg(e)); if (i >= 0) editText(i); });
 /** Napis na kształcie wpisuje się w polu po prawej, jak uwagi. */
 function editText(i) {
   const a = S.items[i]; if (!a || isLayer(a.Kind)) return;
-  select(i); S.edit = isShape(a.Kind) ? a : null; rebuildNotes(); render(); hint(); focusNote(headOf(i));
+  inner = null; select(i); S.edit = isShape(a.Kind) ? a : null; rebuildNotes(); render(); hint(); focusNote(headOf(i));
 }
 
 // ================= wycinanie, kopiowanie, wklejanie =================
@@ -1242,6 +1362,7 @@ function editText(i) {
 function addCopies(list, dx, dy) {
   const from = S.items.length, groups = {};
   let next = Math.max(0, ...S.items.map(a => a.Group || 0)), id = Math.max(0, ...S.items.map(a => a.Id || 0));
+  const teams = {}; let team = Math.max(0, ...S.items.map(a => a.Cluster || 0));   // kopia grupy to osobna grupa
   const ids = {}; for (const a of list) if (a.Id) ids[a.Id] = ++id;      // łączniki trzymają się skopiowanych kształtów, nie oryginałów
   for (const src of list) {
     const a = cloneItem(src);
@@ -1250,6 +1371,7 @@ function addCopies(list, dx, dy) {
       a.Group = size > 1 ? groups[src.Group] || (groups[src.Group] = ++next) : 0;
     }
     if (a.Id) a.Id = ids[a.Id];
+    if (a.Cluster) a.Cluster = teams[a.Cluster] || (teams[a.Cluster] = ++team);
     for (const g of ["A", "B"]) if (a["Glue" + g]) { if (ids[a["Glue" + g]]) a["Glue" + g] = ids[a["Glue" + g]]; else unglue(a, g); }
     applyGrip(a, "W", dx || 0, dy || 0); S.items.push(a);
   }
@@ -1303,8 +1425,9 @@ function reverse() {
   snapshot();
   for (const a of list) {
     [a.A, a.B] = [a.B, a.A];
-    const [ga, pa, gb, pb] = [a.GlueA, a.PortA, a.GlueB, a.PortB]; unglue(a, "A"); unglue(a, "B");
-    if (gb) { a.GlueA = gb; a.PortA = pb; } if (ga) { a.GlueB = ga; a.PortB = pa; }
+    const [ga, pa, ta, gb, pb, tb] = [a.GlueA, a.PortA, a.AtA, a.GlueB, a.PortB, a.AtB]; unglue(a, "A"); unglue(a, "B");
+    if (gb) { a.GlueA = gb; if (tb) a.AtA = tb; else a.PortA = pb; } if (ga) { a.GlueB = ga; if (ta) a.AtB = ta; else a.PortB = pa; }
+    if (a.Id) for (const o of S.items) for (const g of ["A", "B"]) if (joined(o, g) && o["Glue" + g] === a.Id) o["At" + g] = Math.max(1, WAY - o["At" + g]);   // odgałęzienia zostają na miejscu
   }
   render(); changed(false, true);
 }
@@ -1340,7 +1463,142 @@ function extend(sides, sign) {
   $("sheet").appendChild(b);
 });
 function setWidth(w) { S.width = w; if (poly()) draft.Width = w; restyle(a => hasWidth(a.Kind) && lw(a) !== w, a => a.Width = w); }
-function setFill(f) { S.fill = f; if (poly()) draft.Fill = f; restyle(a => isShape(a.Kind) && !isLine(a.Kind) && a.Kind !== K.Highlight && (a.Fill || 0) !== f, a => a.Fill = f); }
+function setFill(f) { S.fill = f; if (poly()) draft.Fill = f; restyle(a => canFill(a) && (a.Fill || 0) !== f, a => a.Fill = f); }
+const canFill = a => isShape(a.Kind) && !isLine(a.Kind) && a.Kind !== K.Highlight;
+// ---------- grupy i układ bloków ----------
+/** Cały układ, do którego należy element (Cluster > 0); bez grupy – on sam. */
+const clusterOf = i => { const c = S.items[i] && S.items[i].Cluster; return c > 0 ? S.items.map((a, j) => j).filter(j => S.items[j].Cluster === c) : [i]; };
+const oneCluster = list => list.length > 1 && list[0].Cluster > 0 && list.every(a => a.Cluster === list[0].Cluster);
+const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+let inner = null;                // element wybrany z grupy drugim kliknięciem; tylko on się wtedy rusza
+/** Prostokąt bloku do wyrównywania; łączniki, rozmycia i strzałki z numerem go nie mają. */
+function blockRect(a) {
+  if (a.Kind === K.Text) { const b = bounds(a); return { x: b.x + 3, y: b.y + 2, w: b.w - 6, h: b.h - 4 }; }
+  return a.Kind === K.Polyline ? (a.Closed ? R(a) : null) : gluedRect(a);
+}
+const unionRect = rs => { const x = Math.min(...rs.map(r => r.x)), y = Math.min(...rs.map(r => r.y)); return { x, y, w: Math.max(...rs.map(r => r.x + r.w)) - x, h: Math.max(...rs.map(r => r.y + r.h)) - y }; };
+/** Co wyrównujemy: grupa liczy się jak jeden blok, chyba że zaznaczono tylko ją – wtedy jej elementy. */
+function units(list) {
+  const one = oneCluster(list), by = new Map();
+  for (const a of list) { const k = !one && a.Cluster > 0 ? a.Cluster : a; by.set(k, (by.get(k) || []).concat(a)); }
+  return [...by.values()].map(items => { const rs = items.map(blockRect).filter(Boolean); return rs.length ? { items, r: unionRect(rs) } : null; }).filter(Boolean);
+}
+function shiftUnits(moves) {
+  moves = moves.map(([n, dx, dy]) => [n, Math.round(dx), Math.round(dy)]).filter(m => m[1] || m[2]); if (!moves.length) return;
+  snapshot(); for (const [n, dx, dy] of moves) for (const a of n.items) applyGrip(a, "W", dx, dy);
+  finishEdit();
+}
+/** how: 0 lewo, 1 środek, 2 prawo, 3 góra, 4 środek, 5 dół – względem obszaru zajętego przez zaznaczone. */
+function alignSel(how) {
+  const n = units(selected().map(i => S.items[i])); if (n.length < 2) return;
+  const all = unionRect(n.map(x => x.r)), k = how % 3 / 2;
+  shiftUnits(n.map(x => how < 3 ? [x, all.x + (all.w - x.r.w) * k - x.r.x, 0] : [x, 0, all.y + (all.h - x.r.h) * k - x.r.y]));
+}
+/** Skrajne bloki stoją, środkowe dostają równe odstępy. axis: 0 poziomo, 1 pionowo. */
+function spaceSel(axis) {
+  const [p, z] = axis ? ["y", "h"] : ["x", "w"], n = units(selected().map(i => S.items[i])); if (n.length < 3) return;
+  n.sort((a, b) => a.r[p] + a.r[z] / 2 - b.r[p] - b.r[z] / 2);
+  const last = n[n.length - 1], gap = (last.r[p] + last.r[z] - n[0].r[p] - n.reduce((s, x) => s + x.r[z], 0)) / (n.length - 1);
+  let at = n[0].r[p];
+  shiftUnits(n.map((x, i) => { const d = i === n.length - 1 ? 0 : at - x.r[p]; at += x.r[z] + gap; return axis ? [x, 0, d] : [x, d, 0]; }));
+}
+function groupSel() {
+  const list = [...new Set(selected().flatMap(clusterOf))]; if (list.length < 2) { toast("Zaznacz kilka obiektów, żeby je zgrupować"); return; }
+  if (oneCluster(list.map(i => S.items[i])) && sameSet(list, clusterOf(list[0]))) return;
+  snapshot(); const id = Math.max(0, ...S.items.map(a => a.Cluster || 0)) + 1;
+  for (const i of list) S.items[i].Cluster = id;
+  inner = null; select(list[list.length - 1], list); finishEdit(); toast("Zgrupowano: " + list.length + " · drugi klik wybiera jeden element");
+}
+function ungroupSel() {
+  const list = [...new Set(selected().flatMap(clusterOf))].filter(i => S.items[i].Cluster); if (!list.length) return;
+  snapshot(); for (const i of list) delete S.items[i].Cluster;
+  inner = null; select(list[list.length - 1], list); finishEdit(); toast("Rozgrupowano");
+}
+/** Linie pomocnicze przy przesuwaniu: { x, y } = poprawka, żeby blok r stanął równo z innymi albo w równych odstępach. */
+function guideOffset(r, refs) {
+  const out = { x: 0, y: 0 }, lim = 6 * S.unit;
+  for (const [p, z, q, y] of [["x", "w", "y", "h"], ["y", "h", "x", "w"]]) {
+    let best = lim + 1e-6, d = 0; const tryIt = v => { v = Math.round(v); if (Math.abs(v) < best) { best = Math.abs(v); d = v; } };
+    for (const o of refs) for (const [m, n] of [[.5, .5], [0, 0], [1, 1], [0, 1], [1, 0]]) tryIt(o[p] + o[z] * n - r[p] - r[z] * m);
+    for (const [g] of gapsFor(r, refs, p, z, q, y)) tryIt(g);
+    out[p] = d;
+  }
+  return out;
+}
+/** Równe odstępy w jednym rzędzie: [przesunięcie, [[od, do], [od, do]]] dla miejsca między dwoma blokami, za nimi i przed nimi. */
+function gapsFor(r, refs, p, z, q, y) {
+  const row = refs.filter(o => o[q] < r[q] + r[y] && o[q] + o[y] > r[q]).sort((a, b) => a[p] - b[p]), out = [], end = o => o[p] + o[z];
+  for (let i = 1; i < row.length; i++) {
+    const a = row[i - 1], b = row[i], gap = b[p] - end(a); if (gap <= 0) continue;
+    if (gap > r[z]) { const at = end(a) + (gap - r[z]) / 2; out.push([at - r[p], [[end(a), at], [at + r[z], b[p]]]]); }
+    out.push([end(b) + gap - r[p], [[end(a), b[p]], [end(b), end(b) + gap]]], [a[p] - gap - r[z] - r[p], [[a[p] - gap, a[p]], [end(a), b[p]]]]);
+  }
+  return out;
+}
+/** Bloki przesuwane razem i te, do których można je wyrównać. Zwykłe uwagi na zrzucie (ramki, numery) zostają bez przyciągania. */
+function guideSides(moving) {
+  const can = a => a.Kind !== K.Box && a.Kind !== K.Step && a.Kind !== K.Bubble, rects = l => l.filter(can).map(blockRect).filter(Boolean);
+  const own = rects([...moving]); return own.length ? [unionRect(own), rects(S.items.filter(a => !moving.has(a)))] : null;
+}
+let guides = null;               // Set przesuwanych elementów – render() rysuje ich linie pomocnicze
+/** Przesunięcie o dx, dy z przyciąganiem. drag.off pamięta poprawkę, żeby blok odczepiał się po kilku pikselach. */
+function guidedMove(moving, dx, dy) {
+  const was = drag.off || { x: 0, y: 0 }; dx -= was.x; dy -= was.y; drag.off = { x: 0, y: 0 }; guides = null;
+  const sides = S.settings.snap && guideSides(moving);
+  if (sides && sides[1].length) { const [r, refs] = sides; drag.off = guideOffset({ ...r, x: r.x + dx, y: r.y + dy }, refs); guides = moving; }
+  return [dx + drag.off.x, dy + drag.off.y];
+}
+function drawGuides() {
+  const sides = guideSides(guides); if (!sides) return; const [r, refs] = sides, u = S.unit;
+  ctx.save(); ctx.lineWidth = 1.25 * u; ctx.strokeStyle = ctx.fillStyle = "#E0439B";
+  const line = (p, a, b, c, d) => { ctx.beginPath(); if (p === "x") { ctx.moveTo(a, b); ctx.lineTo(c, d); } else { ctx.moveTo(b, a); ctx.lineTo(d, c); } ctx.stroke(); };
+  for (const [p, z, q, y] of [["x", "w", "y", "h"], ["y", "h", "x", "w"]]) {
+    ctx.setLineDash([5 * u, 3 * u]);
+    const at = new Map();
+    for (const m of [0, .5, 1]) for (const o of refs) for (const n of m === .5 ? [.5] : [0, 1]) {
+      const v = o[p] + o[z] * n; if (Math.abs(v - r[p] - r[z] * m) >= 1) continue;
+      const e = at.get(Math.round(v)) || [r[q], r[q] + r[y]]; at.set(Math.round(v), [Math.min(e[0], o[q]), Math.max(e[1], o[q] + o[y])]);
+    }
+    for (const [v, [lo, hi]] of at) line(p, v, lo - 8 * u, v, hi + 8 * u);
+    ctx.setLineDash([]);
+    const same = gapsFor(r, refs, p, z, q, y).find(g => Math.abs(g[0]) < 1), mid = r[q] + r[y] / 2, t = 4 * u;
+    if (same) for (const [a, b] of same[1]) { line(p, a, mid, b, mid); line(p, a, mid - t, a, mid + t); line(p, b, mid - t, b, mid + t); }
+  }
+  ctx.restore();
+}
+// ---------- kopiowanie stylu (pędzel jak w Visio) ----------
+const BRUSH = "url('data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="#fff" stroke="#111" stroke-width="1.5" stroke-linejoin="round"><path d="M1 1l3 9 2-4 4-2z"/><rect x="8" y="8" width="12" height="5" rx="1"/><path d="M20 10h2.5v5H15v2" fill="none"/><rect x="13.5" y="17" width="3" height="6"/></svg>') + "') 1 1, copy";
+/** Styl obiektu; numer i dymek mają tylko kolor. false = z tego nie da się wziąć stylu. */
+function takeStyle(a) {
+  if (!a || isLayer(a.Kind)) return false;
+  S.style = { Color: a.Color }; if (hasWidth(a.Kind)) S.style.Width = lw(a); if (canFill(a)) S.style.Fill = a.Fill || 0;
+  return true;
+}
+/** Nadaje styl obiektom z listy (jeden krok cofania); każdy bierze tylko to, co ma. Wspólny numer = wspólny kolor. */
+function putStyle(list) {
+  const st = S.style; list = list.filter(a => !isLayer(a.Kind)); if (!list.length) return false;
+  snapshot();
+  for (const a of list) {
+    for (const m of groupOf(a)) m.Color = st.Color;
+    if (st.Width && hasWidth(a.Kind)) a.Width = st.Width;
+    if (st.Fill !== undefined && canFill(a)) a.Fill = st.Fill;
+  }
+  const keep = S.multi; render(); changed(true); S.multi = keep; render(); hint(); syncNoteSel(); return true;
+}
+function startPaint(many) {
+  // drugi klik dwukliku nie bierze stylu od nowa; bez zaznaczenia wzór wskazuje pierwszy klik
+  if (!takeStyle(S.items[S.sel])) S.style = null;
+  setMode(true, false); S.paint = { many }; refreshToolbar();
+}
+function paintAt(p) {
+  const i = hitTest(p); if (i < 0) return;
+  if (!S.style) { if (takeStyle(S.items[i])) { select(i); render(); hint(); syncNoteSel(); } return; }
+  const many = S.paint.many; if (isLayer(S.items[i].Kind)) return;
+  if (!many) setMove();
+  select(i); putStyle([S.items[i]]);
+}
+function copyStyle() { toast(takeStyle(S.items[S.sel]) ? "Styl skopiowany · zaznacz inny obiekt i Ctrl+Shift+V" : "Najpierw zaznacz obiekt, z którego wziąć styl"); }
+function pasteStyle() { if (!S.style) toast("Najpierw skopiuj styl: Ctrl+Shift+C"); else if (!putStyle(selected().map(i => S.items[i]))) toast("Zaznacz obiekt, który ma dostać styl"); }
 /** Zmiana wyglądu zaznaczonych (jeden krok cofania); bez zaznaczenia zmienia tylko następny rysunek. */
 function restyle(need, apply) {
   const list = selected().map(i => S.items[i]).filter(need);
@@ -1618,6 +1876,8 @@ document.addEventListener("keydown", e => {
     const edit = { X: cutSel, C: copySel, V: paste, D: duplicate, A: () => { setMove(); select(S.items.length - 1, S.items.map((a, i) => i)); render(); hint(); syncNoteSel(); } }[k];
     if (edit) { e.preventDefault(); edit(); return; }
   }
+  if (e.ctrlKey && !e.altKey && !typing && k === "G") { e.preventDefault(); if (e.shiftKey) ungroupSel(); else groupSel(); return; }
+  if (e.ctrlKey && e.shiftKey && !e.altKey && !typing && (k === "C" || k === "V")) { e.preventDefault(); if (k === "C") copyStyle(); else pasteStyle(); return; }
   if (e.key === "F2" && !typing) { e.preventDefault(); if (S.items[S.sel]) editText(S.sel); return; }
   if (e.key === "F1") { e.preventDefault(); toggle("labels"); return; }
   if (e.key === "Escape") {
@@ -1625,6 +1885,7 @@ document.addEventListener("keydown", e => {
     if (typing) { document.activeElement.blur(); stage.focus(); return; }
     if (S.area) { S.area = null; render(); hint(); return; }
     if (S.pick) { setTool(S.tool); return; }
+    if (S.paint) { setMove(); return; }
     if (!S.items.length) cancel();
     else modal("Zamknąć bez zapisu?", '<div style="font-size:13px;color:var(--muted)">Uwagi zostaną w szkicu – wrócisz do nich skrótem zrzutu, potem <kbd style="background:var(--key);color:var(--muted)">Ctrl+Z</kbd>.</div>', [["Wróć", false], ["Zamknij", true, cancel]]);
     return;
@@ -1682,7 +1943,7 @@ async function onHost(m) {
     case "browse": $("browsePos").textContent = (m.browse.index + 1) + " / " + m.browse.count; break;
     case "cleanup": askCleanup(m); break;
     case "tokens": showTokens(m); break;
-    case "clear": S.img = null; S.items = []; select(-1); S.area = null; S.clip = null; S.edit = null; S.undo = []; S.redo = []; patches.clear(); S.textOnly = false; redacting = null; $("ocrText").textContent = ""; if (S.pick) setMode(false, false); ctx.clearRect(0, 0, cv.width, cv.height); $("notes").innerHTML = ""; closeModal(); break;
+    case "clear": S.paint = null; S.img = null; S.items = []; select(-1); S.area = null; S.clip = null; S.edit = null; S.undo = []; S.redo = []; patches.clear(); S.textOnly = false; redacting = null; $("ocrText").textContent = ""; if (S.pick) setMode(false, false); ctx.clearRect(0, 0, cv.width, cv.height); $("notes").innerHTML = ""; closeModal(); break;
     case "toast": toast(m.text); break;
     case "ocr": showText(m); break;
     case "redact": redacted(m); break;

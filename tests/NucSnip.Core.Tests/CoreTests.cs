@@ -635,6 +635,18 @@ public class ShapeTests
     }
 
     [Fact]
+    public void Branch_JsonLabelPlaceAndSimpleEditorDetach()
+    {
+        var a = A(AnnotationKind.PlainArrow, 0, 100, 200, 100); a.GlueA = 3; a.AtA = 250000; a.GlueB = 4; a.PortB = 2; a.Cluster = 7; a.LabelAt = 250000;
+        var r = Json.Read<Annotation>(Json.Write(a));
+        Assert.Equal((250000, 0, 7, 250000), (r.AtA, r.AtB, r.Cluster, r.LabelAt));
+        Assert.DoesNotContain("AtB", Json.Write(a));                       // stare zapisy bez nowych pól
+        Assert.Equal(50, LinePath.Middle(a).X, 3);
+        Move.Apply(a, Move.Grip.Whole, 10, 10); Assert.Equal(250000, a.AtA);
+        Move.Apply(a, Move.Grip.A, 10, 10); Assert.Equal((0, 0, 4), (a.AtA, a.GlueA, a.GlueB));
+    }
+
+    [Fact]
     public void Hops_ArcUpOnStraightLine_AndCutForArrowHead()
     {
         var a = A(AnnotationKind.PlainArrow, 0, 100, 200, 100); a.Hops = new List<int> { 90, 110 };

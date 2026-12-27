@@ -83,9 +83,18 @@ namespace NucSnip.Core
         [DataMember(EmitDefaultValue = false)] public int GlueB;
         [DataMember(EmitDefaultValue = false)] public int PortA;
         [DataMember(EmitDefaultValue = false)] public int PortB;
+        /// <summary>Rozgałęzienie: koniec stoi na innym łączniku (Glue = jego Id), w tym miejscu trasy (milionowe długości). 0 = nie. Rysujemy tam kropkę.</summary>
+        [DataMember(EmitDefaultValue = false)] public int AtA;
+        [DataMember(EmitDefaultValue = false)] public int AtB;
+        /// <summary>Miejsce napisu na łączniku z odgałęzieniami (milionowe długości trasy); 0 = środek.</summary>
+        [DataMember(EmitDefaultValue = false)] public int LabelAt;
+        /// <summary>Grupa bloków przesuwanych razem w edytorze (0 = brak). Nie mylić z Group (wspólny numer).</summary>
+        [DataMember(EmitDefaultValue = false)] public int Cluster;
 
         public const int DefaultWidth = 3;
         public int LineWidth => Width > 0 ? Width : DefaultWidth;
+        /// <summary>Promień kropki połączenia w punktach – to samo w editor.html (dotR).</summary>
+        public double DotRadius => 2.5 + 1.25 * LineWidth;
         /// <summary>Szerokość zakreślacza w punktach: przy zwykłej grubości 3 zakrywa jedną linijkę tekstu.</summary>
         public int HighlightWidth => 8 + 4 * LineWidth;
 

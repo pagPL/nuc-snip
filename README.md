@@ -78,6 +78,9 @@ ten jeden plik; ustawienia (`nuc-snip-ustawienia.json`) leżą obok niego.
 | edytor, boczny pasek | Shift+M | zamaż e-maile i telefony |
 | edytor, boczny pasek | 9 | polilinia (np. wygrodzenie): klik = punkt, dwuklik albo Enter kończy, klik w pierwszy punkt zamyka obszar, Backspace cofa punkt, Esc rezygnuje |
 | edytor, boczny pasek | G, O | przyciąganie strzałek do kształtów (włącznik), odwrócenie zaznaczonej strzałki. Obok: łącznik prosty, łamany, łukowy (dla następnego; gotowy po zaznaczeniu V) i mostki na skrzyżowaniach |
+| edytor, boczny pasek | linia od innej linii | rozgałęzienie: kropka = połączenie (mostek = linie się mijają). Dwuklik na łączniku – opis, np. nazwa sygnału |
+| edytor, boczny pasek | Ctrl+Shift+C / V, pędzel | kopiuj styl: kolor, grubość, wypełnienie. Pędzel: zaznacz wzór, kliknij pędzel, kliknij obiekt (dwuklik w pędzel – wiele) |
+| edytor | Ctrl+G, Ctrl+Shift+G | grupuj / rozgrupuj; klik zaznacza grupę, drugi klik jeden element. Przy kilku zaznaczonych nad kartką jest pasek: wyrównanie i równe odstępy |
 | edytor | „+” na krawędzi obrazu | białe miejsce do rysowania z tej strony, bez skalowania (Shift – zabierz; przycisk na pasku – dookoła) |
 | edytor, boczny pasek | W | wycinek zrzutu: zaznacz kawałek obrazu i przeciągnij w nowe miejsce (z Ctrl – kopia), Delete usuwa |
 | edytor | ikona słońca / księżyca (prawy górny róg) | jasny albo ciemny motyw okna, zapamiętany; zrzutu nie zmienia |
@@ -135,7 +138,7 @@ Zrzuty z telefonu są zmniejszane do ~1 piksela na punkt ekranu telefonu (np. 10
 
 Jednorazowo: `winget install Microsoft.DotNet.SDK.8`. Potem `zbuduj.bat` ➜ testy rdzenia + `dist\nuc-snip.exe`.
 Z linii poleceń: `dotnet test tests/NucSnip.Core.Tests` (działa też na Linuksie), `dotnet build src/NucSnip -c Release`.
-Test edytora w przeglądarce (bez Windows): `node tests/web/e2e.js` i `node tests/web/e2e-narzedzia.js` (Playwright). Nowy gif do instruktażu: `node tools/gif.js`. Ręczne sprawdzenie GUI: [TESTY-RECZNE.md](TESTY-RECZNE.md).
+Test edytora w przeglądarce (bez Windows): `node tests/web/e2e.js`, `e2e-narzedzia.js`, `e2e-kartka.js`, `e2e-motyw.js` i `e2e-schemat.js` (Playwright). Nowy gif do instruktażu: `node tools/gif.js`. Ręczne sprawdzenie GUI: [TESTY-RECZNE.md](TESTY-RECZNE.md).
 
 ```
 src/NucSnip.Core/   rdzeń bez GUI (netstandard2.0): adnotacje, rozmiar dla AI, opis położenia, tekst uwag, notatnik, ustawienia
