@@ -114,8 +114,7 @@ namespace NucSnip
         Control BuildToolbarHost()
         {
             var host = new Panel { Dock = DockStyle.Top, Height = S(48), BackColor = BarBg };
-            // Logo jest tylko na belce okna (ikona), tu sama nazwa.
-            host.Controls.Add(new Label { Text = Brand.Title, ForeColor = Color.White, Font = UiFont(11f, FontStyle.Bold), AutoSize = true, Left = S(12), Top = S(13), BackColor = BarBg });
+            // Logo i nazwa są na belce okna.
             var ts = BuildToolbar();
             ts.Dock = DockStyle.None;
             ts.AutoSize = true;

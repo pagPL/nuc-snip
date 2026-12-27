@@ -17,7 +17,7 @@ const { chromium } = require('playwright'); const fs = require('fs');
     settings: { colorStatus: true, compare: true, labels: true, agentSmall: true, lastColor: '#E5262B' },
     image: { url: img, unit: 1, agent: { w: 1568, h: 352 }, annotations: [] }, browse: null }), img);
   await p.waitForTimeout(300);
-  ok((await p.locator('#top img').count()) === 0, 'pod belką okna bez drugiego logo (logo tylko na belce)');
+  ok((await p.locator('#top img').count()) === 0 && !/NUC Snip/.test(await p.locator('#top').textContent()), 'pod belką okna bez logo i nazwy (są na belce)');
   const box = await p.locator('#cv').boundingBox();
   const at = (x, y) => [box.x + x * box.width / 1568, box.y + y * box.height / 352];
   const focusLastNote = () => p.locator('.note textarea').last().focus();
