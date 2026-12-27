@@ -16,7 +16,7 @@
     <RootNamespace>NucSnip</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Product>$(Brand)-snip</Product>
     <Authors>pagPL</Authors>
     <Company>pagPL</Company>

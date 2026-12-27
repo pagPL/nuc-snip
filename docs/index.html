@@ -125,7 +125,7 @@ body.pl [data-en] { display: none; }
   </div>
   <div class="note" data-en>No installer, no account, no cloud. Your screenshots stay on your PC.</div>
   <div class="note" data-pl>Bez instalacji, bez konta, bez chmury. Zrzuty zostają na Twoim komputerze.</div>
-  <div class="demo"><img src="demo.gif" alt="nuc-snip demo: capture, box, arrow, bubble, Enter" width="960" height="600"></div>
+  <div class="demo"><img src="demo.gif" alt="nuc-snip demo: capture, notes, blur, text only, blank page, theme" width="1200" height="750"></div>
 </div></header>
 
 <section id="how"><div class="wrap">
@@ -133,7 +133,7 @@ body.pl [data-en] { display: none; }
   <p class="lead" data-en>Built for speed: from “this is wrong” to a precise prompt in under ten seconds.</p>
   <p class="lead" data-pl>Zbudowany dla szybkości: od „to jest źle” do precyzyjnego promptu w mniej niż dziesięć sekund.</p>
   <div class="steps">
-    <div class="step"><h3><kbd>Win</kbd> <kbd>Shift</kbd> <kbd>Q</kbd></h3>
+    <div class="step"><h3><kbd>Win</kbd> <kbd>Shift</kbd> <kbd>S</kbd></h3>
       <p data-en>The screen freezes. Click a window or drag an area.</p><p data-pl>Ekran zamarza. Kliknij okno albo przeciągnij obszar.</p></div>
     <div class="step"><h3><kbd>R</kbd> <kbd>A</kbd> <kbd>B</kbd></h3>
       <p data-en>Box, arrow, bubble (and number, text, blur). Each mark gets a number and a note field.</p><p data-pl>Ramka, strzałka, dymek (oraz numer, tekst, rozmycie). Każdy znacznik dostaje numer i pole na uwagę.</p></div>
@@ -165,13 +165,16 @@ body.pl [data-en] { display: none; }
   <p class="lead" data-en>Small enough to forget it's there, smart enough to save you hours of back-and-forth with AI.</p>
   <p class="lead" data-pl>Na tyle mały, że zapominasz o nim, na tyle sprytny, że oszczędza godziny przepychanek z AI.</p>
   <div class="grid">
+    <div class="f"><div class="ic">🔤</div><h3 data-en>Text only</h3><h3 data-pl>Tylko tekst</h3><p data-en>Send the text read from the screenshot instead of the image. Uses the recognition built into Windows, no internet.</p><p data-pl>AI dostaje tekst odczytany ze zrzutu zamiast obrazu. Rozpoznawanie wbudowane w Windows, bez internetu.</p></div>
+    <div class="f"><div class="ic">🔷</div><h3 data-en>Draw like in Visio</h3><h3 data-pl>Rysowanie jak w Visio</h3><p data-en>Shapes with labels, connectors that stick, and pieces of the screenshot you can move around.</p><p data-pl>Kształty z napisami, łączniki, które się przyczepiają, i kawałki zrzutu do przenoszenia.</p></div>
+    <div class="f"><div class="ic">📄</div><h3 data-en>Blank page</h3><h3 data-pl>Czysta kartka</h3><p data-en><kbd>Ctrl</kbd>+<kbd>N</kbd> opens a white page for a quick diagram.</p><p data-pl><kbd>Ctrl</kbd>+<kbd>N</kbd> otwiera białą stronę na szybki schemat.</p></div>
     <div class="f"><div class="ic">🎯</div><h3 data-en>Status colours</h3><h3 data-pl>Kolor = status</h3><p data-en>Red = to fix, orange = to check, green = OK. <kbd>Alt</kbd>+<kbd>R</kbd>/<kbd>O</kbd>/<kbd>G</kbd>.</p><p data-pl>Czerwony = do poprawy, pomarańczowy = do sprawdzenia, zielony = OK.</p></div>
     <div class="f"><div class="ic">🤖</div><h3 data-en>For AI agents</h3><h3 data-pl>Dla agentów AI</h3><p data-en><kbd>Ctrl</kbd>+<kbd>Enter</kbd> copies <code>@path</code> + notes for terminal agents like Claude Code.</p><p data-pl><kbd>Ctrl</kbd>+<kbd>Enter</kbd> kopiuje <code>@ścieżkę</code> + uwagi dla agentów w terminalu (np. Claude Code).</p></div>
     <div class="f"><div class="ic">👥</div><h3 data-en>For humans too</h3><h3 data-pl>Także dla ludzi</h3><p data-en>Teams, Outlook, mail: image with the list of notes printed below.</p><p data-pl>Teams, Outlook, mail: obraz z listą uwag pod spodem.</p></div>
     <div class="f"><div class="ic">⧉</div><h3 data-en>Before / after</h3><h3 data-pl>Przed / po</h3><p data-en>Press the hotkey again in the editor to add a second screenshot side by side.</p><p data-pl>Skrót w otwartym edytorze dokłada drugi zrzut obok – porównanie.</p></div>
     <div class="f"><div class="ic">📓</div><h3 data-en>Projects & test rounds</h3><h3 data-pl>Projekty i rundy testów</h3><p data-en>Collect a whole round and hand all notes to the agent at once (RUNDA.md).</p><p data-pl>Zbierz całą rundę i przekaż agentowi wszystkie uwagi naraz (RUNDA.md).</p></div>
     <div class="f"><div class="ic">📱</div><h3 data-en>Phone screenshots</h3><h3 data-pl>Zrzuty z telefonu</h3><p data-en>Browse a synced folder with ← →, describe each shot, auto-downscaled.</p><p data-pl>Przeglądaj zsynchronizowany folder ← →, opisuj, automatycznie zmniejszane.</p></div>
-    <div class="f"><div class="ic">🛡</div><h3 data-en>Blur secrets</h3><h3 data-pl>Rozmyj sekrety</h3><p data-en>Pixelate passwords and personal data before anything leaves your PC.</p><p data-pl>Zasłoń hasła i dane osobowe, zanim cokolwiek opuści komputer.</p></div>
+    <div class="f"><div class="ic">🛡</div><h3 data-en>Blur secrets</h3><h3 data-pl>Rozmyj sekrety</h3><p data-en>One click finds and blurs e-mails and phone numbers. Passwords and the rest: drag over them. Always check the result.</p><p data-pl>Jedno kliknięcie znajduje i zamazuje e-maile i telefony. Hasła i resztę zasłaniasz przeciągnięciem. Zawsze sprawdź wynik.</p></div>
     <div class="f"><div class="ic">✏️</div><h3 data-en>Edit later</h3><h3 data-pl>Popraw później</h3><p data-en>Reopen a saved shot: marks come back, change status, notes, colours.</p><p data-pl>Otwórz zapisany zrzut: znaczniki wracają, zmieniasz status, uwagi, kolory.</p></div>
     <div class="f"><div class="ic">⚡</div><h3 data-en>Tiny & instant</h3><h3 data-pl>Mały i natychmiastowy</h3><p data-en>One ~1.5 MB file, editor warmed up in the background, runs from a USB stick.</p><p data-pl>Jeden plik ~1,5 MB, edytor gotowy w tle, działa z pendrive'a.</p></div>
   </div>

@@ -3,7 +3,7 @@
 **Zrzuty ekranu z uwagami dla modeli AI** (Claude, ChatGPT, Copilot…) – szybko, mało klikania, mało tokenów.
 Windows 10/11, jeden plik `.exe`, bez instalacji. Licencja GPL-3.0.
 
-![Instruktaż: zrzut, ramka, strzałka, dymek, Enter](docs/demo.gif)
+![Instruktaż: zrzut, uwagi, zamazywanie danych, tylko tekst, czysta kartka, motyw](docs/demo.gif)
 
 ## Po co
 
@@ -135,13 +135,14 @@ Zrzuty z telefonu są zmniejszane do ~1 piksela na punkt ekranu telefonu (np. 10
 
 Jednorazowo: `winget install Microsoft.DotNet.SDK.8`. Potem `zbuduj.bat` ➜ testy rdzenia + `dist\nuc-snip.exe`.
 Z linii poleceń: `dotnet test tests/NucSnip.Core.Tests` (działa też na Linuksie), `dotnet build src/NucSnip -c Release`.
-Test edytora w przeglądarce (bez Windows): `node tests/web/e2e.js` i `node tests/web/e2e-narzedzia.js` (Playwright). Ręczne sprawdzenie GUI: [TESTY-RECZNE.md](TESTY-RECZNE.md).
+Test edytora w przeglądarce (bez Windows): `node tests/web/e2e.js` i `node tests/web/e2e-narzedzia.js` (Playwright). Nowy gif do instruktażu: `node tools/gif.js`. Ręczne sprawdzenie GUI: [TESTY-RECZNE.md](TESTY-RECZNE.md).
 
 ```
 src/NucSnip.Core/   rdzeń bez GUI (netstandard2.0): adnotacje, rozmiar dla AI, opis położenia, tekst uwag, notatnik, ustawienia
 src/NucSnip/        aplikacja Windows (.NET Framework 4.8): zasobnik, skrót, nakładka, schowek, zapis
 src/NucSnip/web/    edytor (HTML/CSS/JS w WebView2)
 tests/              testy rdzenia (xUnit) i edytora (Playwright)
+tools/gif.js        nagrywa docs/demo.gif z prawdziwego edytora
 ```
 
 Biblioteki WebView2 i pliki rdzenia są wkompilowane w exe, więc wynik to jeden plik (ok. 1,5 MB).

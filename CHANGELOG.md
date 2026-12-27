@@ -5,11 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
 
 ## [Nieopublikowane]
 
-### Zmienione
-- Wygląd Windows 11: belka okna w motywie z efektem Mica, przełączniki, rogi i cieńsze ikony jak w systemie, menu przy zegarze
-  i małe okienka w tym samym motywie. W Windows 10 wszystko działa, tylko bez Mica i zaokrągleń.
-- Nowa ikona i logo programu.
-- Pasek edytora bez nazwy programu: logo i nazwa są na belce okna.
+## [0.3.0] – 2026-12-27
 
 ### Dodane
 - Jasny i ciemny motyw edytora: ikona słońca / księżyca w prawym górnym rogu, wybór zapamiętany. Na start ciemny.
@@ -48,13 +44,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
 - Szkic: zamknięcie bez zapisu (Esc, krzyżyk) zostawia znaczniki i uwagi do przywrócenia.
 - Jeden numer – wiele wskazań: strzałka puszczona na numerze innej strzałki dostaje ten sam numer.
 
-### Poprawione
-- Wybór typu łącznika podczas rysowania dotyczy następnego i nie zmienia właśnie narysowanego; gotowy zmienia się po
-  zaznaczeniu (V).
-- Łącznik nie odpina się już przy przesuwaniu połączonych kształtów: klik przy grocie łapie kształt, a przeciągnięcie
-  samej linii jej nie odczepia. Odpina się tylko przez przeciągnięcie końca.
-
 ### Zmienione
+- Wygląd Windows 11: belka okna w motywie z efektem Mica, przełączniki, rogi i cieńsze ikony jak w systemie, menu przy zegarze
+  i małe okienka w tym samym motywie. W Windows 10 wszystko działa, tylko bez Mica i zaokrągleń.
+- Nowa ikona i logo programu.
+- Pasek edytora bez nazwy programu: logo i nazwa są na belce okna.
 - „Przesuń” (V) jest teraz na bocznym pasku jako „Zaznacz”.
 - Edytor: logo tylko na belce okna (ikona), pod belką już bez drugiego logo – sama nazwa wariantu.
 - **Win+Shift+S** robi zrzut nuc-snip (przejęty od Wycinka Windows, bez zmian w systemie). Win+Shift+Q działa
@@ -63,6 +57,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
 - Bezpieczny Enter: pisząc opis, Enter (także z Ctrl/Shift) tylko kończy pisanie; kopiuje dopiero drugi Enter.
 - Lista uwag: formularz i uwagi przewijają się razem, nagłówek „Uwagi (n)” zostaje na górze, zaznaczona uwaga
   zawsze widoczna; w niskim oknie przyciski wysyłania w jednym rzędzie.
+
+### Poprawione
+- Wybór typu łącznika podczas rysowania dotyczy następnego i nie zmienia właśnie narysowanego; gotowy zmienia się po
+  zaznaczeniu (V).
+- Łącznik nie odpina się już przy przesuwaniu połączonych kształtów: klik przy grocie łapie kształt, a przeciągnięcie
+  samej linii jej nie odczepia. Odpina się tylko przez przeciągnięcie końca.
 
 ## [0.2.0] – 2026-12-18
 
