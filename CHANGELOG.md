@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
 
 ### Zmienione
 - Nowa ikona i logo programu.
+- Pasek edytora bez nazwy programu: logo i nazwa są na belce okna.
 
 ### Dodane
 - Czysta kartka: „Nowy” albo Ctrl+N w edytorze (też w menu ikony) otwiera białą stronę na schemat. To, co było na ekranie,
