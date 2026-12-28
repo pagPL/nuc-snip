@@ -14,6 +14,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
 - Grupowanie: Ctrl+G, Ctrl+Shift+G rozgrupowuje. Klik zaznacza całą grupę, drugi klik jeden element.
 
 ### Zmienione
+- Boczny pasek: pełnym kolorem świeci tylko aktywne narzędzie. Ustawienia (typ łącznika, magnes, mostki, grubość, wypełnienie)
+  mają szare tło z kreską, a typ łącznika widać tylko przy rysowaniu linii albo na zaznaczonej linii.
 - Opis łącznika (dwuklik) omija kropki odgałęzień.
 
 ## [0.3.0] – 2026-12-27
