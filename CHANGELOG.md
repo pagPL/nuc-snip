@@ -1,9 +1,11 @@
 # Zmiany
 
 Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVer](https://semver.org/lang/pl/)
-(`MAJOR.MINOR.PATCH`: MINOR = nowe funkcje, PATCH = poprawki). Każde wydanie = tag `vX.Y.Z` + pliki exe w Releases.
+(`MAJOR.MINOR.PATCH`: MINOR = nowe funkcje, PATCH = poprawki). Każde wydanie = tag `vX.Y.Z` + program w `.zip` w Releases.
 
 ## [Nieopublikowane]
+
+## [0.4.0] – 2026-12-28
 
 ### Dodane
 - Rozgałęzienia łączników: zacznij albo skończ linię na innym łączniku. Kropka = połączenie, mostek = linie tylko się mijają.

@@ -111,8 +111,11 @@ const tokens = text => Math.ceil(text.length / 3), IMG = Math.ceil(AW * AH / 750
   await host({ t: 'clear' }); await open(white, AW, AH, true); await total('[zrzut] · projekt: moja-aplikacja · do poprawy'); await p.waitForTimeout(60); await full('');
   await cap('6. Ctrl+N – czysta kartka na schemat', 'Ctrl+N – blank page for a diagram'); await hold(800);
   const block = async (a, c, name) => { await p.keyboard.press('2'); await drag(a, c); await p.keyboard.press('F2'); await type(name); await p.keyboard.press('Enter'); await p.locator('#stage').focus(); await hold(150); };
-  await block([90, 180], [310, 280], 'Zamówienie'); await block([560, 180], [780, 280], 'Faktura');
-  await p.keyboard.press('7'); await drag([310, 230], [560, 230]); await hold(900);
+  await block([60, 110], [250, 190], 'Zamówienie'); await block([600, 116], [790, 196], 'Faktura'); await block([330, 350], [520, 430], 'Magazyn');
+  await cap('6. Łączniki trzymają się bloków, kropka = połączenie', 'Connectors stick to blocks, a dot joins lines');
+  await click('#rail [data-route="1"]', 150); await drag([250, 150], [600, 156]); await drag([425, 153], [425, 350]); await hold(700);
+  // przesunięty blok: łącznik i odgałęzienie idą za nim, linie pomocnicze pilnują wysokości
+  await p.keyboard.press('v'); await p.mouse.click(...await at(80, 460)); await drag([695, 135], [695, 129]); await drag([425, 420], [560, 440]); await hold(1100);
 
   // 7. motyw
   await p.evaluate(() => { select(-1); setMove(); render(); }); await cap('7. Jasny albo ciemny motyw', 'Light or dark theme'); await click('#theme', 1800);

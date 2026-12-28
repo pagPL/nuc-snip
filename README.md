@@ -35,7 +35,7 @@ Na obrazku są tylko numery (nic nie zasłania treści), a pełne zdania są w t
 
 ## Pobierz i uruchom
 
-1. Pobierz `nuc-snip.exe` z [Releases](../../releases) i zapisz w dowolnym folderze (np. `Dokumenty\nuc-snip`).
+1. Pobierz `nuc-snip.zip` z [Releases](../../releases/latest) i rozpakuj `nuc-snip.exe` do dowolnego folderu (np. `Dokumenty\nuc-snip`).
 2. Uruchom. Przy pierwszym uruchomieniu Windows może pokazać **„System Windows ochronił ten komputer”** (SmartScreen),
    bo plik nie ma płatnego podpisu – kliknij **Więcej informacji ➜ Uruchom mimo to**.
 3. Ikona pojawi się przy zegarze. Zrzut: **Win+Shift+S** (albo Win+Shift+Q) lub klik w ikonę. Autostart: włącznik w edytorze
@@ -46,7 +46,8 @@ ten jeden plik; ustawienia (`nuc-snip-ustawienia.json`) leżą obok niego.
 
 ## Co jeszcze potrafi
 
-- **Rysowanie jak w Visio** (boczny pasek): kształty z napisem, kolory, grubości, a także przenoszenie, kopiowanie i usuwanie
+- **Rysowanie jak w Visio** (boczny pasek): kształty z napisem, łączniki, które trzymają się bloków i rozgałęziają (kropka = połączenie),
+  wyrównywanie, grupy, kopiowanie stylu, kolory, grubości, a także przenoszenie, kopiowanie i usuwanie
   kawałków samego zrzutu – pokazujesz, jak ma wyglądać po zmianie.
 - **Tylko tekst, bez obrazu**: AI dostaje tekst odczytany ze zrzutu (rozpoznawanie wbudowane w Windows, bez internetu),
   z zaznaczonymi miejscami uwag. Zwykle to ułamek tokenów obrazu.
@@ -158,7 +159,7 @@ Każdy wariant ma osobny plik ustawień, więc może działać obok innych.
 
 ## Wersje
 
-[CHANGELOG.md](CHANGELOG.md) – SemVer, każde wydanie to tag `vX.Y.Z` z plikiem exe w Releases.
+[CHANGELOG.md](CHANGELOG.md) – SemVer, każde wydanie to tag `vX.Y.Z` z programem w `.zip` w Releases.
 
 ## Licencja i podziękowania
 
