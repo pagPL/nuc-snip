@@ -89,8 +89,8 @@ body.compact .tb { padding: 0 9px; }
 .rw i { flex: 1; border-radius: 4px; background: currentColor; }
 .rw b { width: 8px; font-weight: 600; text-align: right; }
 .rw:hover { background: var(--bar-hover); }
-/* pełny kolor ma tylko aktywne narzędzie; ustawienia (łącznik, magnes, mostki, grubość, wypełnienie) – szare tło i kreska */
-.rw.on, .rb.on:is([data-route], [data-snap], [data-hops], [data-fill]) { background: rgb(var(--ink) / .1); color: var(--strong); box-shadow: inset 0 -2px 0 var(--accent); }
+/* pełny kolor ma tylko aktywne narzędzie; ustawienia (groty, magnes, mostki, grubość, wypełnienie) – szare tło i kreska */
+.rw.on, .rb.on:is([data-route]:not(.tool), [data-ends], [data-snap], [data-hops], [data-fill]) { background: rgb(var(--ink) / .1); color: var(--strong); box-shadow: inset 0 -2px 0 var(--accent); }
 .rw.on { box-shadow: inset 3px 0 0 var(--accent); }
 body.nolabels #rail h4 { height: 1px; margin: 7px 6px; background: rgb(var(--ink) / .14); font-size: 0; }
 /* niskie okno: ciaśniej, żeby wszystko było widać bez przewijania */
@@ -340,6 +340,7 @@ const S = {
   color: "#E5262B", undo: [], redo: [],
   img: null, w: 1, h: 1, unit: 1, zoom: 1, fit: true,
   palette: [], settings: { snap: true, hops: true, colorStatus: true, compare: true, labels: true, agentSmall: true, light: false },
+  wire: false, ends: 12,                              // narzędzie „łącznik” (osobne od kształtów) i jego groty: rodzaj linii Line / PlainArrow / DoubleArrow
   blank: false, toolBefore: null,                     // czysta kartka; narzędzie, które wraca przy następnym zrzucie
   agent: { w: 1, h: 1 }, kinds: [], kind: 0, projects: [], project: "",
 };
@@ -361,6 +362,9 @@ const ICON = {
   route0: '<circle cx="5" cy="19" r="2"/><path d="M6.5 17.5 19 5M12 5h7v7"/>',
   route1: '<circle cx="4" cy="18" r="2"/><path d="M6 18h6V7h8M16 3l4 4-4 4"/>',
   route2: '<circle cx="4" cy="18" r="2"/><path d="M6 18c9 0 4-11 14-11M16 3l4 4-4 4"/>',
+  end0: '<path d="M3 12h18"/>',
+  end1: '<path d="M3 12h11"/><path d="M14 7.5 21 12l-7 4.5z" fill="currentColor"/>',
+  end2: '<path d="M9 12h6"/><path d="M15 7.5 21 12l-6 4.5zM9 7.5 3 12l6 4.5z" fill="currentColor"/>',
   marker: '<path d="M15 3l6 6-9 9H7l-1-1v-4zM12 6l6 6M3 21h18"/>',
   pick: '<path d="M14 6l4 4M12 8l4 4M15 5l2-2a2.1 2.1 0 0 1 4 4l-2 2M13 9l-8 8-1 4 4-1 8-8"/>',
   paint: '<rect x="3" y="3" width="15" height="6" rx="1.5"/><path d="M18 6h3v6h-9v3M10.5 15h3v6h-3z"/>',
@@ -424,6 +428,7 @@ const MARKER = { k: K.Highlight, label: "Zakreślacz", tip: "Przeciągnij po tek
 const PICK_COLOR_TIP = "Kliknij miejsce – kod koloru trafi do uwag jako kolejny numer, a gdy coś jest zaznaczone, do jego opisu";
 /** Kolory z paska statusów + kilka zwykłych, do rysowania. */
 const MORE_COLORS = [["#F2B705", "żółty"], ["#7B3FE4", "fioletowy"], ["#0E9AA7", "turkusowy"], ["#E0439B", "różowy"], ["#8B5A2B", "brązowy"], ["#8A8F98", "szary"], ["#FFFFFF", "biały"]];
+const ENDS = [[K.PlainArrow, "end1", "Grot na końcu"], [K.DoubleArrow, "end2", "Groty na obu końcach"], [K.Line, "end0", "Bez grotów"]];
 const ROUTES = ["Łącznik prosty", "Łącznik łamany", "Łącznik łukowy"];
 function buildRail() {
   const rail = $("rail"); rail.innerHTML = "";
@@ -445,6 +450,7 @@ function buildRail() {
   for (const x of SHAPES) btn(g, "rb", svg(x.icon), x.label + " (" + x.key + ") – " + x.tip, () => setTool(x.k), { shape: x.k });
   head("Łączniki"); g = grid("g3");
   ROUTES.forEach((r, i) => btn(g, "rb", svg("route" + i), r + " – dla następnego łącznika. Gotowy zmienisz, gdy zaznaczysz go strzałką „Zaznacz” (V)", () => setRoute(i), { route: i }));
+  for (const [k, icon, t] of ENDS) btn(g, "rb", svg(icon), t + " – dla następnego łącznika albo dla zaznaczonej linii", () => setEnds(k), { ends: k });
   btn(g, "rb", svg("magnet"), "Przyciąganie (G) – przesuwane bloki stają równo z innymi (linie pomocnicze), a końce strzałek łapią się kształtów i innych łączników (kropka = połączenie) i idą za nimi", toggleSnap, { snap: 1 });
   btn(g, "rb", svg("reverse"), "Odwróć strzałkę (O) – zamienia początek z grotem", reverse, { op: "reverse" });
   btn(g, "rb", svg("hop"), "Mostki – gdy łączniki się krzyżują, jeden omija drugi półokręgiem (mostek = brak połączenia, kropka = połączenie)", toggleHops, { hops: 1 });
@@ -483,13 +489,15 @@ function refreshRail() {
   const w = a && hasWidth(a.Kind) ? lw(a) : S.width, f = a && isShape(a.Kind) && !isLine(a.Kind) ? a.Fill || 0 : S.fill;
   const on = (q, t) => document.querySelectorAll("#rail " + q).forEach(b => b.classList.toggle("on", t(b)));
   on("[data-rail]", b => b.dataset.rail === "area" ? S.cut : b.dataset.rail === "pick" ? S.pick : b.dataset.rail === "paint" ? !!S.paint : S.move && !S.paint);
-  on("[data-shape]", b => !S.move && !S.cut && !S.pick && +b.dataset.shape === S.tool);
+  on("[data-shape]", b => !S.move && !S.cut && !S.pick && !S.wire && +b.dataset.shape === S.tool);
   on("[data-hex]", b => b.dataset.hex.toUpperCase() === (a && !isLayer(a.Kind) ? a.Color : drawColor()).toUpperCase());
   on("[data-w]", b => +b.dataset.w === w);
   on("[data-fill]", b => +b.dataset.fill === f);
-  // typ łącznika tylko wtedy, gdy czegoś dotyczy: rysujesz linię albo zaznaczona jest linia
-  const rt = S.move ? (a && isLine(a.Kind) && !S.paint ? a.Route || 0 : -1) : !S.cut && !S.pick && isLine(S.tool) ? S.route : -1;
+  // łącznik jest osobnym narzędziem; w trybie „Zaznacz” widać typ i groty zaznaczonej linii
+  const line = S.move && !S.paint && a && isLine(a.Kind) ? a : null, rt = line ? line.Route || 0 : wiring() ? S.route : -1, en = line ? line.Kind : wiring() ? S.ends : -1;
   on("[data-route]", b => +b.dataset.route === rt);
+  document.querySelectorAll("#rail [data-route]").forEach(b => b.classList.toggle("tool", wiring()));
+  on("[data-ends]", b => +b.dataset.ends === en);
   on("[data-snap]", () => !!S.settings.snap);
   on("[data-hops]", () => !!S.settings.hops);
   document.querySelectorAll("#rail [data-op]").forEach(b => b.disabled = b.dataset.op === "paste" ? !S.clip : b.dataset.op === "reverse" ? !selected().some(i => canReverse(S.items[i])) : !any);
@@ -534,7 +542,8 @@ function refreshToolbar() {
   hint();
 }
 function setMode(move, cut, pick) { endPoly(); S.move = move; S.cut = cut; S.pick = !!pick; S.paint = null; if (!pick) hideLoupe(); if (S.area) { S.area = null; render(); } refreshToolbar(); }
-function setTool(k) { S.tool = k; setMode(false, false); }
+const wiring = () => S.wire && !S.move && !S.cut && !S.pick;
+function setTool(k, wire) { S.tool = k; S.wire = !!wire; setMode(false, false); }
 function setMove() { setMode(true, false); }
 function setCut() { select(-1); setMode(false, true); render(); }
 function setPick() { setMode(false, false, true); }
@@ -560,7 +569,7 @@ function hint() {
   else if (S.move) t = "<b>Zaznacz:</b> " + PICK_TIP;
   else {
     const x = TOOLS.concat(SHAPES, MARKER).find(x => x.k === S.tool);
-    t = "<b>" + x.label + ":</b> " + x.tip.replace(/\.$/, "") + " · <kbd>Enter</kbd> kopiuj do AI";
+    t = "<b>" + (S.wire ? ROUTES[S.route] : x.label) + ":</b> " + x.tip.replace(/\.$/, "") + " · <kbd>Enter</kbd> kopiuj do AI";
   }
   if (document.activeElement && document.activeElement.tagName === "TEXTAREA") t = "<b>Opis:</b> <kbd>Enter</kbd> gotowe · drugi <kbd>Enter</kbd> kopiuj do AI";
   $("hint").innerHTML = t;
@@ -1250,7 +1259,7 @@ cv.addEventListener("pointerdown", e => {
   if (hasWidth(S.tool)) draft.Width = S.width;
   if (S.tool === K.Highlight) draft.Points = [p];
   else if (isShape(S.tool) && !isLine(S.tool)) draft.Fill = S.fill;
-  if (isLine(S.tool)) { if (S.route) draft.Route = S.route; putEnd(draft, "A", p); draft.B = { ...draft.A }; }
+  if (isLine(S.tool)) { if (S.wire && S.route) draft.Route = S.route; putEnd(draft, "A", p); draft.B = { ...draft.A }; }
   if (S.tool === K.Arrow) putEnd(draft, "B", p);
   if (S.tool === K.Polyline) { const q = snapVertex(p, draft); select(-1); draft.Points = [q, { ...q }]; syncNoteSel(); render(); hint(); return; }
   if (S.tool === K.Bubble) draft.B = { X: p.X + Math.round(90 * S.unit), Y: p.Y - Math.round(50 * S.unit) };
@@ -1416,8 +1425,12 @@ function deleteSel() {
 /** Jak w Visio: podczas rysowania wybór dotyczy następnego łącznika, gotowe zmienia się dopiero w trybie „Zaznacz”. */
 function setRoute(r) {
   if (S.move && selected().some(i => isLine(S.items[i].Kind))) { restyle(a => isLine(a.Kind) && (a.Route || 0) !== r, a => a.Route = r); return; }
-  S.route = r; select(-1); render(); syncNoteSel();
-  if (S.move || S.cut || !isLine(S.tool)) setTool(K.PlainArrow); else refreshToolbar();
+  S.route = r; select(-1); render(); syncNoteSel(); setTool(S.ends, true);
+}
+/** Groty: tak samo jak typ łącznika – zaznaczona linia albo następny łącznik. */
+function setEnds(k) {
+  if (S.move && selected().some(i => isLine(S.items[i].Kind))) { restyle(a => isLine(a.Kind) && a.Kind !== k, a => a.Kind = k); rebuildNotesKeep(); return; }
+  S.ends = k; select(-1); render(); syncNoteSel(); setTool(k, true);
 }
 function toggleHops() { S.settings.hops = !S.settings.hops; send({ t: "setting", key: "hops", value: String(S.settings.hops) }); render(); changed(false, true); toast(S.settings.hops ? "Mostki włączone" : "Mostki wyłączone"); }
 function toggleSnap() { S.settings.snap = !S.settings.snap; send({ t: "setting", key: "snap", value: String(S.settings.snap) }); refreshRail(); toast(S.settings.snap ? "Przyciąganie włączone" : "Przyciąganie wyłączone"); }
@@ -1887,7 +1900,7 @@ document.addEventListener("keydown", e => {
     e.preventDefault();
     if (typing) { document.activeElement.blur(); stage.focus(); return; }
     if (S.area) { S.area = null; render(); hint(); return; }
-    if (S.pick) { setTool(S.tool); return; }
+    if (S.pick) { setMode(false, false); return; }
     if (S.paint) { setMove(); return; }
     if (!S.items.length) cancel();
     else modal("Zamknąć bez zapisu?", '<div style="font-size:13px;color:var(--muted)">Uwagi zostaną w szkicu – wrócisz do nich skrótem zrzutu, potem <kbd style="background:var(--key);color:var(--muted)">Ctrl+Z</kbd>.</div>', [["Wróć", false], ["Zamknij", true, cancel]]);
@@ -1931,8 +1944,8 @@ async function onHost(m) {
       Object.assign(S.settings, m.settings); S.color = m.settings.lastColor || S.palette[0].hex;
       $("title").value = m.title || ""; S.original = !!m.original; S.textOnly = !!m.textOnly; if (S.textOnly) waitText(); redacting = null;
       S.blank = !!m.blank;
-      if (S.blank) { if (S.toolBefore === null) S.toolBefore = S.tool; S.tool = K.Rect; S.move = S.cut = S.pick = false; }
-      else if (S.toolBefore !== null) { S.tool = S.toolBefore; S.toolBefore = null; }
+      if (S.blank) { if (S.toolBefore === null) S.toolBefore = [S.tool, S.wire]; S.tool = K.Rect; S.wire = S.move = S.cut = S.pick = false; }
+      else if (S.toolBefore !== null) { [S.tool, S.wire] = S.toolBefore; S.toolBefore = null; }
       buildToolbar(); fillProjects(); fillKinds(); refreshSwitches(); refreshTheme();
       await loadImage(m.image);
       $("browse").classList.toggle("show", !!m.browse); if (m.browse) $("browsePos").textContent = (m.browse.index + 1) + " / " + m.browse.count;
