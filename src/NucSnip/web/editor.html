@@ -89,7 +89,9 @@ body.compact .tb { padding: 0 9px; }
 .rw i { flex: 1; border-radius: 4px; background: currentColor; }
 .rw b { width: 8px; font-weight: 600; text-align: right; }
 .rw:hover { background: var(--bar-hover); }
-.rw.on { background: var(--accent); color: var(--accent-text); }
+/* pełny kolor ma tylko aktywne narzędzie; ustawienia (łącznik, magnes, mostki, grubość, wypełnienie) – szare tło i kreska */
+.rw.on, .rb.on:is([data-route], [data-snap], [data-hops], [data-fill]) { background: rgb(var(--ink) / .1); color: var(--strong); box-shadow: inset 0 -2px 0 var(--accent); }
+.rw.on { box-shadow: inset 3px 0 0 var(--accent); }
 body.nolabels #rail h4 { height: 1px; margin: 7px 6px; background: rgb(var(--ink) / .14); font-size: 0; }
 /* niskie okno: ciaśniej, żeby wszystko było widać bez przewijania */
 @media (max-height: 760px) {
@@ -485,7 +487,8 @@ function refreshRail() {
   on("[data-hex]", b => b.dataset.hex.toUpperCase() === (a && !isLayer(a.Kind) ? a.Color : drawColor()).toUpperCase());
   on("[data-w]", b => +b.dataset.w === w);
   on("[data-fill]", b => +b.dataset.fill === f);
-  const rt = S.move && a && isLine(a.Kind) ? a.Route || 0 : S.route;
+  // typ łącznika tylko wtedy, gdy czegoś dotyczy: rysujesz linię albo zaznaczona jest linia
+  const rt = S.move ? (a && isLine(a.Kind) && !S.paint ? a.Route || 0 : -1) : !S.cut && !S.pick && isLine(S.tool) ? S.route : -1;
   on("[data-route]", b => +b.dataset.route === rt);
   on("[data-snap]", () => !!S.settings.snap);
   on("[data-hops]", () => !!S.settings.hops);

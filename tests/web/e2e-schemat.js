@@ -66,6 +66,18 @@ const { chromium } = require('playwright'); const fs = require('fs'), path = req
   await page(base()); await key('a'); await drag([600, 130], [600, 250]); t = await get(); ok(t[4].Kind === 1 && !t[4].GlueB && !t[4].AtB, 'strzałka z numerem tylko wskazuje, bez kropki'); await key('Escape');
   await key('g'); await key('7'); await drag([700, 131], [700, 300]); t = await get(); ok(!t[5].AtA, 'przyciąganie wyłączone: bez rozgałęzień');
 
+  // ---------- pasek: pełny kolor tylko dla aktywnego narzędzia (Kamila 28.12) ----------
+  await page(base()); await p.evaluate(() => { S.route = 1; });
+  const full = () => p.evaluate(() => { const c = document.createElement('i'); c.style.background = 'var(--accent)'; document.body.append(c); const v = getComputedStyle(c).backgroundColor; c.remove();
+    return [...document.querySelectorAll('#rail .rb, #rail .rw')].filter(b => getComputedStyle(b).backgroundColor === v).map(b => b.title.split(' (')[0]).join(); });
+  const route = () => p.evaluate(() => [...document.querySelectorAll('#rail [data-route].on')].map(b => b.dataset.route).join());
+  const rest = () => p.waitForTimeout(250);                          // tło przycisku zmienia się płynnie
+  await key('v'); await rest(); ok((await full()) === 'Zaznacz i przesuń' && (await route()) === '', 'V: świeci tylko Zaznacz, żaden łącznik: ' + await full());
+  await click(300, 130); await rest(); ok((await full()) === 'Zaznacz i przesuń' && (await route()) === '0', 'zaznaczony łącznik: widać jego typ, bez pełnego koloru');
+  await key('7'); await rest(); ok((await full()) === 'Strzałka bez numeru' && (await route()) === '1', 'strzałka: świeci tylko narzędzie, typ łącznika jako ustawienie');
+  await key('1'); await rest(); ok((await full()) === 'Prostokąt' && (await route()) === '', 'prostokąt: żaden łącznik');
+  ok(await p.evaluate(() => document.querySelector('#rail [data-snap]').classList.contains('on')), 'włączony magnes dalej widoczny');
+
   // ---------- opis na łączniku ----------
   await page(base()); await key('7'); await drag([550, 130], [500, 398]); await key('v'); await p.mouse.dblclick(...at(300, 130)); await p.keyboard.type('4–20 mA'); await key('Escape'); t = await get();
   ok(t[3].Note === '4–20 mA' && t[3].LabelAt > 0, 'dwuklik na łączniku – opis sygnału'); ok((await px(550, 130)) === '229,38,43', 'opis nie zasłania kropki');
