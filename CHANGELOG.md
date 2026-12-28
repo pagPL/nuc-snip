@@ -14,8 +14,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje: [SemVe
 - Grupowanie: Ctrl+G, Ctrl+Shift+G rozgrupowuje. Klik zaznacza całą grupę, drugi klik jeden element.
 
 ### Zmienione
-- Boczny pasek: pełnym kolorem świeci tylko aktywne narzędzie. Ustawienia (typ łącznika, magnes, mostki, grubość, wypełnienie)
-  mają szare tło z kreską, a typ łącznika widać tylko przy rysowaniu linii albo na zaznaczonej linii.
+- Boczny pasek: pełnym kolorem świeci tylko aktywne narzędzie. Ustawienia (groty, magnes, mostki, grubość, wypełnienie) mają
+  szare tło z kreską.
+- Łącznik to osobne narzędzie: prosty, łamany albo łukowy, z grotem na końcu, na obu końcach albo bez. Groty i typ gotowego
+  zmienisz po zaznaczeniu (V). Linia i strzałki z „Kształtów” są zawsze proste.
 - Opis łącznika (dwuklik) omija kropki odgałęzień.
 
 ## [0.3.0] – 2026-12-27

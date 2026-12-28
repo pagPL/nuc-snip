@@ -254,9 +254,9 @@ const { chromium } = require('playwright'); const fs = require('fs');
   await p.keyboard.press('g');
   // łącznik nie odpina się, gdy ruszamy oba kształty po kolei – także łapiąc kształt tuż przy grocie albo samą linię (Kamila 25.12)
   for (const how of ['zaznaczony łącznik', 'bez zaznaczenia']) for (const route of [0, 1, 2]) {
-    await fresh(); await p.evaluate(r => { S.route = r; S.fill = 0; S.settings.snap = true; refreshRail(); }, route);
+    await fresh(); await p.evaluate(r => { S.route = r; S.fill = 0; S.settings.snap = true; refreshRail(); }, 0);
     await p.keyboard.press('4'); await drag2([200, 100], [400, 240]); await p.keyboard.press('1'); await drag2([900, 60], [1100, 160]);
-    await p.keyboard.press('7'); await drag2([904, 110], [404, 170]); await p.keyboard.press('v');
+    await p.locator('[data-route="' + route + '"]').click(); await drag2([904, 110], [404, 170]); await p.keyboard.press('v');
     if (how !== 'zaznaczony łącznik') await p.mouse.click(...at2(1500, 330));
     const glued = async m => { const [s, t, c] = await get(); ok(c.GlueA === t.Id && c.GlueB === s.Id && near(c.B, s.B.X, (s.A.Y + s.B.Y) / 2) && near(c.A, t.A.X, (t.A.Y + t.B.Y) / 2), 'łącznik ' + route + ', ' + how + ': ' + m); };
     await glued('na starcie');

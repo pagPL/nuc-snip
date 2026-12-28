@@ -21,7 +21,7 @@ const { chromium } = require('playwright'); const fs = require('fs'), path = req
         settings: { colorStatus: true, compare: true, labels: true, agentSmall: true, snap: true, hops: true, lastColor: RED },
         image: { url: c.toDataURL(), unit: 1, agent: { w: W, h: H }, annotations: (items || []).map(a => ({ Color: RED, Note: '', Number: 0, ...a })) }, browse: null });
     }, [W, H, items, RED]);
-    await p.waitForTimeout(200); await p.evaluate(() => { S.route = 0; S.fill = 0; S.width = 3; }); box = await p.locator('#cv').boundingBox(); await p.locator('#stage').focus();
+    await p.waitForTimeout(200); await p.evaluate(() => { S.route = 0; S.ends = 12; S.fill = 0; S.width = 3; }); box = await p.locator('#cv').boundingBox(); await p.locator('#stage').focus();
   };
   const drag = async (...pts) => { await p.mouse.move(...at(...pts[0])); await p.mouse.down(); for (const q of pts.slice(1)) await p.mouse.move(...at(...q), { steps: 8 }); await p.mouse.up(); };
   const click = (x, y, o) => p.mouse.click(...at(x, y), o), get = () => p.evaluate(() => S.items), sel = () => p.evaluate(() => selected().slice().sort((a, b) => a - b).join());
@@ -33,7 +33,7 @@ const { chromium } = require('playwright'); const fs = require('fs'), path = req
   // ---------- rozgałęzienia ----------
   const base = () => [R(100, 100, 100, 60, { Id: 1 }), R(900, 100, 100, 60, { Id: 2 }), R(450, 400, 100, 60), { Kind: 12, GlueA: 1, PortA: 1, GlueB: 2, PortB: 3, A: { X: 200, Y: 130 }, B: { X: 900, Y: 130 } }];
   for (const route of [0, 1, 2]) {
-    await page(base()); await p.evaluate(r => { S.route = r; }, route); await key('7');
+    await page(base()); await p.locator('[data-route="' + route + '"]').click();
     await drag([504, 133], [497, 395]); let it = await get(), a = it[4];
     ok(a && a.GlueA === it[3].Id && a.AtA > 0 && a.PortA === undefined && a.GlueB === it[2].Id && a.PortB === 0, 'trasa ' + route + ': odgałęzienie trzyma się łącznika i bloku');
     ok(near(a.A, 500, 130, 0) && (!a.Points || a.Points.every(q => q.X === 500)), 'trasa ' + route + ': mała różnica wyrównana, odgałęzienie proste');
@@ -45,7 +45,7 @@ const { chromium } = require('playwright'); const fs = require('fs'), path = req
     const m = await p.evaluate(() => __sent.filter(m => m.t === 'state').length); await p.waitForTimeout(200);
     ok((await p.evaluate(() => __sent.filter(m => m.t === 'state').pop().annotations[4].AtA)) === a.AtA && m >= 0, 'trasa ' + route + ': zapis trafia do programu');
   }
-  await page(base()); await p.evaluate(() => { S.route = 1; }); await key('7'); await drag([300, 130], [450, 430]); let it = await get();
+  await page(base()); await p.locator('[data-route="1"]').click(); await drag([300, 130], [450, 430]); let it = await get();
   ok(it[4].Points.length === 3 && square(it[4].Points) && it[4].Points[1].X === 300, 'łamane odgałęzienie wychodzi z łącznika pod kątem prostym');
   await drag([600, 130], [800, 130]); it = await get(); ok(it[5].AtA > 0 && it[5].AtB > 0 && it[5].GlueA === it[5].GlueB && square(it[5].Points) && it[5].Points.some(q => q.Y !== 130), 'obejście: oba końce na tym samym łączniku');
   await drag([300, 300], [700, 300]); it = await get(); ok(it[6].AtA > 0 && it[6].GlueA === it[4].Id, 'odgałęzienie od odgałęzienia');
@@ -69,12 +69,20 @@ const { chromium } = require('playwright'); const fs = require('fs'), path = req
   // ---------- pasek: pełny kolor tylko dla aktywnego narzędzia (Kamila 28.12) ----------
   await page(base()); await p.evaluate(() => { S.route = 1; });
   const full = () => p.evaluate(() => { const c = document.createElement('i'); c.style.background = 'var(--accent)'; document.body.append(c); const v = getComputedStyle(c).backgroundColor; c.remove();
-    return [...document.querySelectorAll('#rail .rb, #rail .rw')].filter(b => getComputedStyle(b).backgroundColor === v).map(b => b.title.split(' (')[0]).join(); });
+    return [...document.querySelectorAll('#rail .rb, #rail .rw')].filter(b => getComputedStyle(b).backgroundColor === v).map(b => b.title.split(/ \(| – /)[0]).join(); });
   const route = () => p.evaluate(() => [...document.querySelectorAll('#rail [data-route].on')].map(b => b.dataset.route).join());
   const rest = () => p.waitForTimeout(250);                          // tło przycisku zmienia się płynnie
   await key('v'); await rest(); ok((await full()) === 'Zaznacz i przesuń' && (await route()) === '', 'V: świeci tylko Zaznacz, żaden łącznik: ' + await full());
   await click(300, 130); await rest(); ok((await full()) === 'Zaznacz i przesuń' && (await route()) === '0', 'zaznaczony łącznik: widać jego typ, bez pełnego koloru');
-  await key('7'); await rest(); ok((await full()) === 'Strzałka bez numeru' && (await route()) === '1', 'strzałka: świeci tylko narzędzie, typ łącznika jako ustawienie');
+  await key('7'); await rest(); ok((await full()) === 'Strzałka bez numeru' && (await route()) === '', 'strzałka z Kształtów: świeci tylko ona');
+  await p.locator('[data-route="1"]').click(); await p.mouse.move(5, 5); await rest(); ok((await full()) === 'Łącznik łamany' && (await p.evaluate(() => !document.querySelector('#rail [data-shape].on'))), 'łącznik: świeci tylko on, strzałka z Kształtów nie: ' + await full());
+  // groty na obu końcach
+  await p.locator('[data-ends="13"]').click(); await drag([300, 400], [420, 250]); let e = (await get())[4]; ok(e.Kind === 13 && e.Route === 1 && e.Points.length > 2, 'łamany łącznik z grotami na obu końcach');
+  await p.locator('[data-route="2"]').click(); await drag([600, 600], [800, 500]); e = (await get())[5]; ok(e.Kind === 13 && e.Route === 2, 'zmiana typu nie gubi grotów');
+  await key('v'); await click(300, 130); await p.locator('[data-ends="13"]').click(); e = (await get())[3]; ok(e.Kind === 13 && e.GlueA === 1 && e.GlueB === 2, 'gotowy łącznik: groty na obu końcach, dalej przyczepiony');
+  await p.locator('[data-ends="11"]').click(); ok((await get())[3].Kind === 11, 'gotowy łącznik bez grotów'); await key('Control+z'); ok((await get())[3].Kind === 13, 'cofnięcie grotów');
+  await key('7'); await drag([1000, 600], [1200, 500]); ok(!(await get())[6].Route, 'strzałka z Kształtów jest prosta');
+  await p.locator('[data-route="1"]').click(); await key('k'); await key('Escape'); ok(await p.evaluate(() => wiring()), 'po próbniku wraca łącznik');
   await key('1'); await rest(); ok((await full()) === 'Prostokąt' && (await route()) === '', 'prostokąt: żaden łącznik');
   ok(await p.evaluate(() => document.querySelector('#rail [data-snap]').classList.contains('on')), 'włączony magnes dalej widoczny');
 
